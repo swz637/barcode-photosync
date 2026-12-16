@@ -24,9 +24,21 @@
 .
 ├── README.md
 ├── .gitignore
-└── docs/
-    └── iOS扫码与局域网照片同步App-需求文档-V3.0.md   # 完整需求文档（开发依据）
+├── docs/
+│   └── iOS扫码与局域网照片同步App-需求文档-V3.0.md   # 完整需求文档（开发依据）
+└── scripts/
+    └── create-and-push.sh                            # 一键创建 GitHub 仓库并推送
 ```
+
+## 首次推送（仅需一次）
+
+```bash
+export GITHUB_TOKEN=ghp_xxxxxxxx      # 需要 repo 权限的 classic token
+bash scripts/create-and-push.sh
+```
+
+脚本会自动创建公开仓库 `barcode-photosync` 并推送 `main` 分支；若仓库已存在则直接推送。
+可通过 `REPO_NAME` / `VISIBILITY=private` 环境变量覆盖默认值。
 
 ## 开发依据
 
