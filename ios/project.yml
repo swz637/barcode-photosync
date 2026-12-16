@@ -1,0 +1,31 @@
+name: BarcodePhotoSync
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+
+targets:
+  BarcodePhotoSync:
+    type: application
+    platform: iOS
+    sources:
+      - path: BarcodePhotoSync
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        INFOPLIST_FILE: BarcodePhotoSync/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.barcodephotosync
+        PRODUCT_NAME: BarcodePhotoSync
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        SWIFT_EMIT_LOC_STRINGS: YES

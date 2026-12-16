@@ -26,9 +26,41 @@
 ├── .gitignore
 ├── docs/
 │   └── iOS扫码与局域网照片同步App-需求文档-V3.0.md   # 完整需求文档（开发依据）
+├── ios/                                            # iOS 端源码（Swift + UIKit）
+│   ├── README.md                                   # 建工程、签名、快捷指令配置
+│   ├── project.yml                                 # XcodeGen 工程描述
+│   └── BarcodePhotoSync/                           # 22 个 Swift 文件 + Info.plist
+│       ├── App/                                    # 入口、全局配置、常量
+│       ├── Tab/                                    # 底部 Tab 容器
+│       ├── Scan/                                   # 条码扫描与历史
+│       ├── Camera/                                 # 拍照与预览
+│       ├── Transfer/                               # 队列、上传、重试、列表
+│       ├── Settings/                               # 设置页
+│       ├── Shortcuts/                              # App Intents（快捷指令）
+│       └── Common/                                 # 文件、压缩、Toast
+├── mac-receiver/                                   # Mac 端接收脚本
+│   ├── mac_receiver.py                             # 纯标准库 Python，接收+校验+落盘
+│   └── README.md
 └── scripts/
-    └── create-and-push.sh                            # 一键创建 GitHub 仓库并推送
+    └── create-and-push.sh                          # 一键创建 GitHub 仓库并推送
 ```
+
+## 快速开始
+
+**Mac 端**（先起服务，控制台会打印要填的 IP）
+
+```bash
+python3 mac-receiver/mac_receiver.py
+```
+
+**iOS 端**（需要 macOS + Xcode）
+
+```bash
+brew install xcodegen
+cd ios && xcodegen generate && open BarcodePhotoSync.xcodeproj
+```
+
+在 Xcode 里选 Team 与真机运行，然后到 App 的「设置」填 Mac 的 IP 与端口，点「测试连接」。
 
 ## 首次推送（仅需一次）
 
@@ -59,8 +91,9 @@ bash scripts/create-and-push.sh
 1. 快捷指令上传的照片**必须在「传输」Tab 留记录**，来源标记 `shortcut`
 2. 快捷指令上传成功后**立即删除手机沙盒内的本地副本**，但保留缩略图与队列记录；**系统相册原图不受影响**
 
-## 后续计划
+## 实现状态
 
-- [ ] 按需求文档实现 iOS 端工程
-- [ ] 实现 Mac 端接收脚本（`mac_receiver.py`）
-- [ ] 真机联调：扫码、拍照、上传、快捷指令全链路
+- [x] 需求文档 V3.0
+- [x] iOS 端源码（4 个 Tab、扫码、拍照、队列上传、App Intents）
+- [x] Mac 端接收脚本（`/ping`、`/upload`、SHA256 校验、同名去重）
+- [ ] Xcode 编译与真机联调（需 macOS 环境，本仓库代码尚未在 Xcode 中编译验证）
