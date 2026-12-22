@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import CryptoKit
 
 /// 上传相关的错误

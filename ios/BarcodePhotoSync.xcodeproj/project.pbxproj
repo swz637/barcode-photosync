@@ -1,0 +1,441 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0C2F547E9BB62DD90101F8F0 /* PhotoQueueStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E8A7CF29E78E1ABB11E939C /* PhotoQueueStore.swift */; };
+		15390D8160FFE77C8A84BE0A /* ScanViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC869964A4074B44FF76AC98 /* ScanViewController.swift */; };
+		1FF05A91B04A189FBB3FE0D1 /* ImageCompressor.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABD838F098E1529A1A979774 /* ImageCompressor.swift */; };
+		204DBC88789B3BB937872006 /* TransferCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20B575E07A2B2C12A3C48F88 /* TransferCell.swift */; };
+		3038EE313B8034E43DFF1BF8 /* Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A56BB181045A089A4DBD5C4 /* Toast.swift */; };
+		371B6D8CAF5D2A515E355262 /* MainTabBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 309DA787778D707CF7C1442B /* MainTabBarController.swift */; };
+		4507685D04DC6C45624AB44A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6320BD3195FEC48250C3CB0 /* AppDelegate.swift */; };
+		485516D876FDF68B30709290 /* TransferViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62D81C7B4DBFECF04196096F /* TransferViewController.swift */; };
+		4DE1E30BE6D8F7EFF629CF04 /* PhotoPreviewViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E46D6A6113C072273FE07803 /* PhotoPreviewViewController.swift */; };
+		53115BE1909B56E03ED26170 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52CA6622C9480C9064FF7C00 /* SettingsStore.swift */; };
+		5AB0B25A1258871421D16912 /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E1EE24FF670C8AA7AE80536 /* SettingsViewController.swift */; };
+		5DE874DAB43A4202B23B7B41 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0772025C087AB4E3142134C9 /* Constants.swift */; };
+		6A195A11674238BAC1D2DCC6 /* TransferManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82647AA2356EBFA1D40BA792 /* TransferManager.swift */; };
+		70F04698E5BAA4E320056ED0 /* UploadService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7311C5672A7A9939EC9281E4 /* UploadService.swift */; };
+		751D23653590D0C8943752C0 /* AppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32A0454AEF017B2421AC939A /* AppShortcuts.swift */; };
+		84327696E0DF362CD14E30B2 /* ScanHistoryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B47E9B4FD8930604CBC6D8F6 /* ScanHistoryViewController.swift */; };
+		85D54EB56552E65B06844EB9 /* UploadPhotosIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B4E75DB8D2E3A776BF8F0B /* UploadPhotosIntent.swift */; };
+		9BBEA80122C0BCFD272684C9 /* PhotoTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 097EB4A9F6D99B7ADF3770F1 /* PhotoTask.swift */; };
+		B92BDFF00E2D366ED92843B7 /* FileStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEA93D4E37D929ABD0115C94 /* FileStorage.swift */; };
+		CD371E5EF26F2B9755971659 /* CameraViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68271CF87E32695338E7A435 /* CameraViewController.swift */; };
+		D2D22525821F5FCF3D9DA4DD /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274A67EE8686C7195A0B7B8A /* SceneDelegate.swift */; };
+		F003DBE8C7246480B3B909D2 /* ScanHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621F356053679FF05F9A0586 /* ScanHistoryStore.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		042501426B8F5B2771E53215 /* BarcodePhotoSync.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BarcodePhotoSync.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0772025C087AB4E3142134C9 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
+		097EB4A9F6D99B7ADF3770F1 /* PhotoTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoTask.swift; sourceTree = "<group>"; };
+		1E1EE24FF670C8AA7AE80536 /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
+		20B575E07A2B2C12A3C48F88 /* TransferCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferCell.swift; sourceTree = "<group>"; };
+		274A67EE8686C7195A0B7B8A /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		2A56BB181045A089A4DBD5C4 /* Toast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Toast.swift; sourceTree = "<group>"; };
+		309DA787778D707CF7C1442B /* MainTabBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabBarController.swift; sourceTree = "<group>"; };
+		32A0454AEF017B2421AC939A /* AppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShortcuts.swift; sourceTree = "<group>"; };
+		52CA6622C9480C9064FF7C00 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
+		621F356053679FF05F9A0586 /* ScanHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanHistoryStore.swift; sourceTree = "<group>"; };
+		62D81C7B4DBFECF04196096F /* TransferViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferViewController.swift; sourceTree = "<group>"; };
+		68271CF87E32695338E7A435 /* CameraViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraViewController.swift; sourceTree = "<group>"; };
+		7311C5672A7A9939EC9281E4 /* UploadService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadService.swift; sourceTree = "<group>"; };
+		82647AA2356EBFA1D40BA792 /* TransferManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferManager.swift; sourceTree = "<group>"; };
+		9E8A7CF29E78E1ABB11E939C /* PhotoQueueStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoQueueStore.swift; sourceTree = "<group>"; };
+		A6320BD3195FEC48250C3CB0 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		ABD838F098E1529A1A979774 /* ImageCompressor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCompressor.swift; sourceTree = "<group>"; };
+		AC869964A4074B44FF76AC98 /* ScanViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanViewController.swift; sourceTree = "<group>"; };
+		B47E9B4FD8930604CBC6D8F6 /* ScanHistoryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanHistoryViewController.swift; sourceTree = "<group>"; };
+		D4B4E75DB8D2E3A776BF8F0B /* UploadPhotosIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadPhotosIntent.swift; sourceTree = "<group>"; };
+		E46D6A6113C072273FE07803 /* PhotoPreviewViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPreviewViewController.swift; sourceTree = "<group>"; };
+		FEA93D4E37D929ABD0115C94 /* FileStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileStorage.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		0866638F9684B4496EC2D07E /* Camera */ = {
+			isa = PBXGroup;
+			children = (
+				68271CF87E32695338E7A435 /* CameraViewController.swift */,
+				E46D6A6113C072273FE07803 /* PhotoPreviewViewController.swift */,
+			);
+			path = Camera;
+			sourceTree = "<group>";
+		};
+		2BC76F4E7025B5A4335B96ED /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				042501426B8F5B2771E53215 /* BarcodePhotoSync.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		32B4866D7522DE78914F33DF /* Transfer */ = {
+			isa = PBXGroup;
+			children = (
+				9E8A7CF29E78E1ABB11E939C /* PhotoQueueStore.swift */,
+				097EB4A9F6D99B7ADF3770F1 /* PhotoTask.swift */,
+				20B575E07A2B2C12A3C48F88 /* TransferCell.swift */,
+				82647AA2356EBFA1D40BA792 /* TransferManager.swift */,
+				62D81C7B4DBFECF04196096F /* TransferViewController.swift */,
+				7311C5672A7A9939EC9281E4 /* UploadService.swift */,
+			);
+			path = Transfer;
+			sourceTree = "<group>";
+		};
+		3318C03949E712C9E9A433AD /* Scan */ = {
+			isa = PBXGroup;
+			children = (
+				621F356053679FF05F9A0586 /* ScanHistoryStore.swift */,
+				B47E9B4FD8930604CBC6D8F6 /* ScanHistoryViewController.swift */,
+				AC869964A4074B44FF76AC98 /* ScanViewController.swift */,
+			);
+			path = Scan;
+			sourceTree = "<group>";
+		};
+		3D5EC957D13B0639FD2DDA0C = {
+			isa = PBXGroup;
+			children = (
+				5182687DDF22D8B0CDC8877A /* BarcodePhotoSync */,
+				2BC76F4E7025B5A4335B96ED /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5182687DDF22D8B0CDC8877A /* BarcodePhotoSync */ = {
+			isa = PBXGroup;
+			children = (
+				7F6E4F2C5CC9B3366662D6B9 /* App */,
+				0866638F9684B4496EC2D07E /* Camera */,
+				6D314620D9546E2584A6412F /* Common */,
+				3318C03949E712C9E9A433AD /* Scan */,
+				746F1C0B123C5F0066008AF9 /* Settings */,
+				5323FB511A4044C9AD86300F /* Shortcuts */,
+				5E3D73D4B9DF8E7FE9BF954C /* Tab */,
+				32B4866D7522DE78914F33DF /* Transfer */,
+			);
+			path = BarcodePhotoSync;
+			sourceTree = "<group>";
+		};
+		5323FB511A4044C9AD86300F /* Shortcuts */ = {
+			isa = PBXGroup;
+			children = (
+				32A0454AEF017B2421AC939A /* AppShortcuts.swift */,
+				D4B4E75DB8D2E3A776BF8F0B /* UploadPhotosIntent.swift */,
+			);
+			path = Shortcuts;
+			sourceTree = "<group>";
+		};
+		5E3D73D4B9DF8E7FE9BF954C /* Tab */ = {
+			isa = PBXGroup;
+			children = (
+				309DA787778D707CF7C1442B /* MainTabBarController.swift */,
+			);
+			path = Tab;
+			sourceTree = "<group>";
+		};
+		6D314620D9546E2584A6412F /* Common */ = {
+			isa = PBXGroup;
+			children = (
+				FEA93D4E37D929ABD0115C94 /* FileStorage.swift */,
+				ABD838F098E1529A1A979774 /* ImageCompressor.swift */,
+				2A56BB181045A089A4DBD5C4 /* Toast.swift */,
+			);
+			path = Common;
+			sourceTree = "<group>";
+		};
+		746F1C0B123C5F0066008AF9 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				52CA6622C9480C9064FF7C00 /* SettingsStore.swift */,
+				1E1EE24FF670C8AA7AE80536 /* SettingsViewController.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		7F6E4F2C5CC9B3366662D6B9 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A6320BD3195FEC48250C3CB0 /* AppDelegate.swift */,
+				0772025C087AB4E3142134C9 /* Constants.swift */,
+				274A67EE8686C7195A0B7B8A /* SceneDelegate.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		081F55DF7A1D52F11F746DAC /* BarcodePhotoSync */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2BFF4178D2109D4C9B883DF9 /* Build configuration list for PBXNativeTarget "BarcodePhotoSync" */;
+			buildPhases = (
+				C92EDCBB9AAC33241211F71C /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BarcodePhotoSync;
+			packageProductDependencies = (
+			);
+			productName = BarcodePhotoSync;
+			productReference = 042501426B8F5B2771E53215 /* BarcodePhotoSync.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EF99B43DC1A6F12D1EEB9D4C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					081F55DF7A1D52F11F746DAC = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 582BE6D3A65691C6AC2047D2 /* Build configuration list for PBXProject "BarcodePhotoSync" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 3D5EC957D13B0639FD2DDA0C;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 2BC76F4E7025B5A4335B96ED /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				081F55DF7A1D52F11F746DAC /* BarcodePhotoSync */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C92EDCBB9AAC33241211F71C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4507685D04DC6C45624AB44A /* AppDelegate.swift in Sources */,
+				751D23653590D0C8943752C0 /* AppShortcuts.swift in Sources */,
+				CD371E5EF26F2B9755971659 /* CameraViewController.swift in Sources */,
+				5DE874DAB43A4202B23B7B41 /* Constants.swift in Sources */,
+				B92BDFF00E2D366ED92843B7 /* FileStorage.swift in Sources */,
+				1FF05A91B04A189FBB3FE0D1 /* ImageCompressor.swift in Sources */,
+				371B6D8CAF5D2A515E355262 /* MainTabBarController.swift in Sources */,
+				4DE1E30BE6D8F7EFF629CF04 /* PhotoPreviewViewController.swift in Sources */,
+				0C2F547E9BB62DD90101F8F0 /* PhotoQueueStore.swift in Sources */,
+				9BBEA80122C0BCFD272684C9 /* PhotoTask.swift in Sources */,
+				F003DBE8C7246480B3B909D2 /* ScanHistoryStore.swift in Sources */,
+				84327696E0DF362CD14E30B2 /* ScanHistoryViewController.swift in Sources */,
+				15390D8160FFE77C8A84BE0A /* ScanViewController.swift in Sources */,
+				D2D22525821F5FCF3D9DA4DD /* SceneDelegate.swift in Sources */,
+				53115BE1909B56E03ED26170 /* SettingsStore.swift in Sources */,
+				5AB0B25A1258871421D16912 /* SettingsViewController.swift in Sources */,
+				3038EE313B8034E43DFF1BF8 /* Toast.swift in Sources */,
+				204DBC88789B3BB937872006 /* TransferCell.swift in Sources */,
+				6A195A11674238BAC1D2DCC6 /* TransferManager.swift in Sources */,
+				485516D876FDF68B30709290 /* TransferViewController.swift in Sources */,
+				85D54EB56552E65B06844EB9 /* UploadPhotosIntent.swift in Sources */,
+				70F04698E5BAA4E320056ED0 /* UploadService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		3AF499794E95D99CF5C843C9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		AC6D0BDF6B85217EDEC1F1F1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		ACFAA847B03ECDB80E67DD0F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = BarcodePhotoSync/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.barcodephotosync;
+				PRODUCT_NAME = BarcodePhotoSync;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		B1745B88897B48821E401AFC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = BarcodePhotoSync/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.barcodephotosync;
+				PRODUCT_NAME = BarcodePhotoSync;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2BFF4178D2109D4C9B883DF9 /* Build configuration list for PBXNativeTarget "BarcodePhotoSync" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1745B88897B48821E401AFC /* Debug */,
+				ACFAA847B03ECDB80E67DD0F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		582BE6D3A65691C6AC2047D2 /* Build configuration list for PBXProject "BarcodePhotoSync" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC6D0BDF6B85217EDEC1F1F1 /* Debug */,
+				3AF499794E95D99CF5C843C9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = EF99B43DC1A6F12D1EEB9D4C /* Project object */;
+}

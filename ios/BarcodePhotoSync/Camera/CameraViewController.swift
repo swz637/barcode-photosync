@@ -208,7 +208,6 @@ final class CameraViewController: UIViewController {
         }
         if captureSession.canAddOutput(photoOutput) {
             captureSession.addOutput(photoOutput)
-            photoOutput.isHighResolutionCaptureEnabled = true
         }
         captureSession.commitConfiguration()
 
@@ -373,7 +372,6 @@ final class CameraViewController: UIViewController {
         animateShutter()
 
         let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-        settings.isHighResolutionPhotoEnabled = true
         if let device = videoInput?.device, device.hasTorch, isTorchOn {
             settings.flashMode = .on
         }
