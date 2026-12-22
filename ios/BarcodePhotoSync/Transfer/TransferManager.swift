@@ -65,7 +65,8 @@ final class TransferManager {
 
     /// 全部上传：失败与等待的重新排队
     func uploadAll() {
-        let targets = store.all().filter { $0.status != .success }
+        // 组内仍在 collecting 的照片必须等用户点「开始新组」后才能上传。
+        let targets = store.all().filter { $0.status == .waiting || $0.status == .failed }
         for task in targets {
             store.update(id: task.id) {
                 $0.status = .waiting
@@ -76,12 +77,26 @@ final class TransferManager {
         processNext()
     }
 
-    /// 立刻上传指定任务（新拍照、手动重试）
+    /// 立刻重试指定任务
     func upload(id: String) {
         store.update(id: id) {
             $0.status = .waiting
             $0.retryCount = 0
             $0.errorMessage = nil
+        }
+        processNext()
+    }
+
+    /// 一组拍完并开始新组时，把这一整组从 collecting 转入上传队列。
+    func uploadGroup(ids: [String]) {
+        guard !ids.isEmpty else { return }
+        for id in ids {
+            store.update(id: id) {
+                guard $0.status == .collecting || $0.status == .waiting || $0.status == .failed else { return }
+                $0.status = .waiting
+                $0.retryCount = 0
+                $0.errorMessage = nil
+            }
         }
         processNext()
     }
@@ -108,6 +123,7 @@ final class TransferManager {
                         sha256: snapshot.sha256,
                         source: snapshot.source,
                         captureTime: snapshot.captureTime,
+                        groupFolder: snapshot.groupFolder,
                         to: baseURL,
                         progress: { value in
             NotificationCenter.default.post(name: Self.progressDidChangeNotification,

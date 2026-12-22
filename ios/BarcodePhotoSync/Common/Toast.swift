@@ -6,12 +6,15 @@ enum Toast {
     static func show(_ message: String, in view: UIView, duration: TimeInterval = 1.8) {
         let label = PaddedLabel()
         label.text = message
-        label.textColor = .white
-        label.font = .systemFont(ofSize: 14)
-        label.backgroundColor = UIColor.black.withAlphaComponent(0.75)
+        label.textColor = AMTheme.textPrimary
+        label.font = .systemFont(ofSize: 14, weight: .semibold)
+        label.backgroundColor = AMTheme.elevated.withAlphaComponent(0.96)
         label.textAlignment = .center
         label.numberOfLines = 0
-        label.layer.cornerRadius = 10
+        label.layer.cornerRadius = 18
+        label.layer.cornerCurve = .continuous
+        label.layer.borderWidth = 1
+        label.layer.borderColor = AMTheme.separator.cgColor
         label.clipsToBounds = true
         label.alpha = 0
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -20,7 +23,7 @@ enum Toast {
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            label.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -80)
+        label.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -56)
         ])
 
         UIView.animate(withDuration: 0.2) { label.alpha = 1 }

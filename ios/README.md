@@ -2,10 +2,29 @@
 
 Swift + UIKit，iOS 16.0+，无第三方依赖，全部使用系统原生框架。
 
+## 界面、扫码与相机
+
+- 界面采用 Apple Music 浅色风格：白色背景、大号标题、红粉渐变卡片、圆角资料库列表和半透明底栏。
+- 应用图标是红粉紫渐变背景上的白色条码扫描框，资源位于 `BarcodePhotoSync/Assets.xcassets/AppIcon.appiconset`。
+- 扫码页后置超广角优先；有超广角时直接使用 `builtInUltraWideCamera`（0.5×），旧设备自动回退到广角。
+- 底部 Tab 为「扫码 / 拍照 / 传输 / 设置」。上一版的相册监听、自动补传与后台补查均已移除。
+- 拍照页采用固定的 **4:3 画幅**：竖向取景框为 3:4，成片会以中心裁剪归一为 4:3，不会出现预览与成片比例不一致。取景框带三分构图线，点击可对焦。
+- 拍照页可手动切换**超广角 0.5× / 广角 1× / 长焦 / 前置**。设备没有的镜头不会出现。
+- 闪光灯按钮循环切换 **自动 → 开启 → 关闭**；使用 `AVCapturePhotoSettings.flashMode` 生效。前置镜头或无闪光灯时按钮会禁用。
+
+## 按组拍照与按组上传
+
+- 打开拍照页即进入「当前组」，顶部显示「第 N 组 · M 张」。拍照后的任务先处于 `collecting`（组内待完成），不会上传。
+- 一组拍完后点 **「开始新组」**：当前组全部照片转为 `waiting`，自动交给 `TransferManager` 按组上传；随后创建下一组并持久化，重启 App 后继续当前组编号。
+- 每组有唯一的 `groupFolder` 分组键，上传时作为 `groupFolder` 字段发送；Mac 端自动创建短目录 `YYYYMMDD_NN`（如 `20261222_01`）并保存到 `照片保存目录/<短目录>/<文件名>`，**一组一个文件夹**。同一组后续上传会复用同一目录。没有上传当前组前不要期待这批照片出现在 Mac。
+- 一张照片只属于一个组；同一组的照片共享 `groupFolder`。传输页对未完成组显示「组内待完成」，此时「全部上传」不会绕过组边界上传它。
+- 「从系统相册选择照片和视频」使用 `PHPickerViewController`，支持一次多选。选中的内容加入**当前组**，并与相机照片一起在点「开始新组」后上传。
+- 图片按设置压缩为 JPEG；视频复制原文件并生成缩略图。队列模型保留素材类型和组文件夹信息。
+
 ## 环境要求
 
 - Xcode 15 及以上
-- 一台真机 iPhone（模拟器没有摄像头，扫码与拍照无法验证）
+- 一台真机 iPhone（模拟器没有摄像头，扫码和拍照无法验证）
 - macOS
 
 ## 方式 A：用 XcodeGen 生成工程（推荐）
@@ -36,38 +55,42 @@ open BarcodePhotoSync.xcodeproj
 
 | Key | 值 | 触发时机 |
 |---|---|---|
-| `NSCameraUsageDescription` | 需要使用摄像头拍摄照片和扫描条形码 | 打开扫码页 / 拍照页 |
+| `NSCameraUsageDescription` | 需要使用摄像头拍照和扫描条形码 | 打开扫码页 / 拍照页 |
 | `NSLocalNetworkUsageDescription` | 需要访问本地网络，将照片同步到 Mac | 首次连 Mac |
-| `NSPhotoLibraryAddUsageDescription` | 需要访问相册以保存拍摄的照片 | 开启「同时保存到系统相册」后拍照 |
 
-不使用 Bonjour 自动发现，因此**不需要** `NSBonjourServices`。
+相册多选使用系统 `PHPickerViewController`，不需要填写 `NSPhotoLibraryUsageDescription`；也不要再声明相册监听权限。不使用 Bonjour 自动发现，因此**不需要** `NSBonjourServices`。
 
 ## 目录与职责
 
 | 文件 | 职责 |
 |---|---|
-| `App/AppDelegate.swift` | 全局外观（深色 Tab / 导航栏） |
+| `App/AppDelegate.swift` | 全局 Apple Music 风格外观；清理上一版相册监听遗留的基线文件和偏好 |
 | `App/SceneDelegate.swift` | 创建根 Tab，启动上传调度 |
 | `App/Constants.swift` | 全部可调参数：端口、扫描框尺寸、队列与重试、压缩参数、Intent 张数 |
-| `Tab/MainTabBarController.swift` | 4 个 Tab 容器，传输 Tab 显示待传角标 |
-| `Scan/ScanViewController.swift` | 相机扫码、框内限定、手电筒、相册识别 |
+| `Tab/MainTabBarController.swift` | 4 个 Tab 容器，传输 Tab 显示未完成角标 |
+| `Scan/ScanViewController.swift` | 后置超广角优先的实时扫码、渐变扫描框、手电筒、相册识别 |
 | `Scan/ScanHistoryStore.swift` | 扫码历史（最多 20 条，去重前移） |
 | `Scan/ScanHistoryViewController.swift` | 历史列表、点击复制、清空 |
-| `Camera/CameraViewController.swift` | 拍照、对焦、变焦、闪光灯、前后切换 |
-| `Camera/PhotoPreviewViewController.swift` | 全屏预览、缩放、删除 |
-| `Transfer/TransferViewController.swift` | 队列列表、进度、滑动重试/删除 |
-| `Transfer/TransferCell.swift` | 列表单元格（缩略图、来源角标、状态、进度条） |
-| `Transfer/TransferManager.swift` | 串行上传、失败重试、网络监听、后台续传 |
-| `Transfer/UploadService.swift` | multipart 组包、SHA256、上传与 ping |
+| `Camera/CameraViewController.swift` | 4:3 取景、镜头切换、闪光灯、对焦、相册多选入口、按组拍照 |
+| `Camera/CameraLens.swift` | 可选镜头列表（0.5× 超广角 / 1× 广角 / 长焦 / 前置） |
+| `Camera/CaptureGroupStore.swift` | 当前组编号、组文件夹名与持久化 |
+| `Camera/PhotoPreviewViewController.swift` | 照片缩放预览、视频 AVPlayer 播放、删除 |
+| `Library/PhotoLibraryImporter.swift` | PHPicker 资源读取、图片压缩、视频缩略图与组任务构造 |
+| `Transfer/TransferViewController.swift` | 渐变资料库头图、队列列表、进度、滑动重试/删除 |
+| `Transfer/TransferCell.swift` | 资料库风格列表单元格（缩略图、来源角标、状态、进度条） |
+| `Transfer/TransferManager.swift` | 串行上传、按组提交、失败重试、网络监听、后台续传 |
+| `Transfer/UploadService.swift` | 流式 multipart 文件上传、SHA256、MIME 类型与 ping |
 | `Transfer/PhotoQueueStore.swift` | 队列持久化（`Documents/queue.json`） |
-| `Transfer/PhotoTask.swift` | 队列记录模型 |
-| `Settings/SettingsViewController.swift` | Mac 地址、各项开关、测试连接 |
+| `Transfer/PhotoTask.swift` | 队列记录模型（来源、媒体类型、组文件夹） |
+| `Settings/SettingsViewController.swift` | Apple Music 风格设置卡片、Mac 地址、各项开关、测试连接 |
 | `Settings/SettingsStore.swift` | UserDefaults 设置项 |
 | `Shortcuts/UploadPhotosIntent.swift` | 暴露给快捷指令的 App Intent |
 | `Shortcuts/AppShortcuts.swift` | 默认短语注册 |
 | `Common/FileStorage.swift` | 沙盒路径、命名、缩略图、删除 |
-| `Common/ImageCompressor.swift` | 上传前压缩 |
+| `Common/ImageCompressor.swift` | 上传前压缩、4:3 成片归一 |
+| `Common/Theme.swift` | 全局配色、字体、渐变视图、渐变按钮工厂 |
 | `Common/Toast.swift` | 轻提示 |
+| `Assets.xcassets/AppIcon.appiconset` | App 图标（1024 像素母版 + iPhone 各尺寸） |
 
 ## 上传协议（与 Mac 端一致）
 
@@ -75,14 +98,17 @@ open BarcodePhotoSync.xcodeproj
 
 | 字段 | 说明 |
 |---|---|
-| `file` | JPEG 二进制 |
+| `file` | JPEG 图片或视频原文件二进制 |
 | `fileName` | 文件名 |
 | `deviceName` | iPhone 设备名 |
 | `captureTime` | ISO8601 时间 |
 | `sha256` | 文件 SHA256 |
-| `source` | `app` / `shortcut` |
+| `source` | `app` / `library` / `shortcut`（历史记录可能含 `monitor`） |
+| `groupFolder` | 可选；拍照分组上传时必填，是分组键（如 `Group_001_20261222_172753`）；Mac 端据此分配短目录，不是直接目录名 |
 
 成功：`{"code":0,"msg":"ok"}`；失败：非 200 或 `code != 0`。
+
+Mac 端收到 `groupFolder` 时按 **`YYYYMMDD_NN`** 自动分配短目录（例如今天的第一组为 `20261222_01`），保存到 `照片保存目录/<短目录>/<文件名>`；同组的后续上传复用同一目录，映射保存在照片保存目录的 `.group-folders.json`。没有该字段的旧客户端（例如快捷指令）仍直接保存到照片保存目录。分组只用于目录名分配，不会作为路径使用。
 
 ## 快捷指令配置
 
@@ -95,15 +121,18 @@ open BarcodePhotoSync.xcodeproj
 
 运行效果：快捷指令拍完照 → 后台直传（最多 10 张）→ 弹提示「已上传 N 张，排队 M 张，失败 K 张」，全程不打开 App。
 
-> 快捷指令来源的照片上传成功后会自动删除 App 沙盒内的副本，**系统相册里的原始照片不受影响**；传输 Tab 中该记录会标注「本地已清理」，缩略图保留。
+> 快捷指令来源的照片上传成功后会自动删除 App 沙盒内的副本，**系统相册里的原始照片不受影响**；传输 Tab 中该记录会标注「本地已清理」，缩略图保留。快捷指令不参与拍照分组，也不会写 `groupFolder`。
 
 ## 调试建议
 
 - 先在设置里点「测试连接」，能通再试上传
 - 上传失败看传输 Tab 的错误文案：`本地文件不存在` 说明沙盒被清理；`HTTP xxx` 看 Mac 端控制台日志
 - iOS 本地网络权限被拒时，Mac 端收不到任何请求，需到「设置 → 隐私与安全性 → 本地网络」里打开本 App
+- 模拟器没有摄像头，只能验证非相机页面；镜头、闪光灯和成片比例需真机验证
 
 ## 已知限制
 
-- 模拟器无摄像头，扫码与拍照只能在真机验证
-- App 进入后台约 30 秒后会被系统挂起，未完成的续传在回到前台时自动继续
+- 拍照取景固定 4:3（竖屏 3:4）；成片会按 4:3 中心归一，不提供 16:9 等其他画幅。
+- 前置镜头一般没有闪光灯，此时闪光灯按钮会禁用并使用无闪光拍摄；后置镜头开启闪光灯时是否实际闪光由系统结合设备温度等条件判断。
+- App 进入后台约 30 秒后会被系统挂起，未完成的续传在回到前台时自动继续；需要更可靠的后台上传，需要改为后台 `URLSession`（当前版本仍使用普通上传会话）。
+- 相册多选只加入当前组，不会自动开始新组，也不会上传；仍由「开始新组」统一提交上传。

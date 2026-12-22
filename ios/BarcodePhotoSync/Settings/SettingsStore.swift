@@ -10,8 +10,6 @@ final class SettingsStore {
     private enum Key {
         static let macHost = "settings.macHost"
         static let macPort = "settings.macPort"
-        static let saveToPhotoLibrary = "settings.saveToPhotoLibrary"
-        static let autoUploadAfterCapture = "settings.autoUploadAfterCapture"
         static let compressBeforeUpload = "settings.compressBeforeUpload"
         static let deleteLocalAfterUpload = "settings.deleteLocalAfterUpload"
         static let autoCopyBarcode = "settings.autoCopyBarcode"
@@ -20,8 +18,6 @@ final class SettingsStore {
     private init() {
         defaults.register(defaults: [
             Key.macPort: Constants.defaultMacPort,
-            Key.saveToPhotoLibrary: false,
-            Key.autoUploadAfterCapture: true,
             Key.compressBeforeUpload: true,
             Key.deleteLocalAfterUpload: false,
             Key.autoCopyBarcode: true
@@ -58,19 +54,7 @@ final class SettingsStore {
         return components.url
     }
 
-    // MARK: - 拍照与上传
-
-    /// 拍照后同时存入系统相册
-    var saveToPhotoLibrary: Bool {
-        get { defaults.bool(forKey: Key.saveToPhotoLibrary) }
-        set { defaults.set(newValue, forKey: Key.saveToPhotoLibrary) }
-    }
-
-    /// 拍完自动上传
-    var autoUploadAfterCapture: Bool {
-        get { defaults.bool(forKey: Key.autoUploadAfterCapture) }
-        set { defaults.set(newValue, forKey: Key.autoUploadAfterCapture) }
-    }
+    // MARK: - 上传
 
     /// 上传前压缩
     var compressBeforeUpload: Bool {
@@ -78,7 +62,7 @@ final class SettingsStore {
         set { defaults.set(newValue, forKey: Key.compressBeforeUpload) }
     }
 
-    /// 上传成功后删除本地副本（仅对 App 内拍照生效；快捷指令来源恒为删除）
+    /// 上传成功后删除 App 内本地副本（快捷指令来源始终删除）
     var deleteLocalAfterUpload: Bool {
         get { defaults.bool(forKey: Key.deleteLocalAfterUpload) }
         set { defaults.set(newValue, forKey: Key.deleteLocalAfterUpload) }

@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11CE0000000000000000012 /* PhotoLibraryImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000013 /* PhotoLibraryImporter.swift */; };
+		A11CE0000000000000000017 /* CameraViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000018 /* CameraViewController.swift */; };
+		A11CE0000000000000000019 /* CaptureGroupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000020 /* CaptureGroupStore.swift */; };
+		A11CE0000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000006 /* Assets.xcassets */; };
+		A11CE0000000000000000001 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* Theme.swift */; };
+		A11CE0000000000000000003 /* CameraLens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000004 /* CameraLens.swift */; };
 		0C2F547E9BB62DD90101F8F0 /* PhotoQueueStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E8A7CF29E78E1ABB11E939C /* PhotoQueueStore.swift */; };
 		15390D8160FFE77C8A84BE0A /* ScanViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC869964A4074B44FF76AC98 /* ScanViewController.swift */; };
 		1FF05A91B04A189FBB3FE0D1 /* ImageCompressor.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABD838F098E1529A1A979774 /* ImageCompressor.swift */; };
@@ -26,13 +32,18 @@
 		85D54EB56552E65B06844EB9 /* UploadPhotosIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B4E75DB8D2E3A776BF8F0B /* UploadPhotosIntent.swift */; };
 		9BBEA80122C0BCFD272684C9 /* PhotoTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 097EB4A9F6D99B7ADF3770F1 /* PhotoTask.swift */; };
 		B92BDFF00E2D366ED92843B7 /* FileStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEA93D4E37D929ABD0115C94 /* FileStorage.swift */; };
-		CD371E5EF26F2B9755971659 /* CameraViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68271CF87E32695338E7A435 /* CameraViewController.swift */; };
 		D2D22525821F5FCF3D9DA4DD /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274A67EE8686C7195A0B7B8A /* SceneDelegate.swift */; };
 		F003DBE8C7246480B3B909D2 /* ScanHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 621F356053679FF05F9A0586 /* ScanHistoryStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		042501426B8F5B2771E53215 /* BarcodePhotoSync.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BarcodePhotoSync.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A11CE0000000000000000013 /* PhotoLibraryImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryImporter.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000018 /* CameraViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraViewController.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000020 /* CaptureGroupStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureGroupStore.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A11CE0000000000000000002 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000004 /* CameraLens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraLens.swift; sourceTree = "<group>"; };
+		042501426B8F5B2771E53215 /* BarcodePhotoSync.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BarcodePhotoSync.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0772025C087AB4E3142134C9 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
 		097EB4A9F6D99B7ADF3770F1 /* PhotoTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoTask.swift; sourceTree = "<group>"; };
 		1E1EE24FF670C8AA7AE80536 /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
@@ -44,7 +55,6 @@
 		52CA6622C9480C9064FF7C00 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
 		621F356053679FF05F9A0586 /* ScanHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanHistoryStore.swift; sourceTree = "<group>"; };
 		62D81C7B4DBFECF04196096F /* TransferViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferViewController.swift; sourceTree = "<group>"; };
-		68271CF87E32695338E7A435 /* CameraViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraViewController.swift; sourceTree = "<group>"; };
 		7311C5672A7A9939EC9281E4 /* UploadService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadService.swift; sourceTree = "<group>"; };
 		82647AA2356EBFA1D40BA792 /* TransferManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferManager.swift; sourceTree = "<group>"; };
 		9E8A7CF29E78E1ABB11E939C /* PhotoQueueStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoQueueStore.swift; sourceTree = "<group>"; };
@@ -61,7 +71,9 @@
 		0866638F9684B4496EC2D07E /* Camera */ = {
 			isa = PBXGroup;
 			children = (
-				68271CF87E32695338E7A435 /* CameraViewController.swift */,
+				A11CE0000000000000000004 /* CameraLens.swift */,
+				A11CE0000000000000000018 /* CameraViewController.swift */,
+				A11CE0000000000000000020 /* CaptureGroupStore.swift */,
 				E46D6A6113C072273FE07803 /* PhotoPreviewViewController.swift */,
 			);
 			path = Camera;
@@ -109,9 +121,11 @@
 		5182687DDF22D8B0CDC8877A /* BarcodePhotoSync */ = {
 			isa = PBXGroup;
 			children = (
+				A11CE0000000000000000006 /* Assets.xcassets */,
 				7F6E4F2C5CC9B3366662D6B9 /* App */,
 				0866638F9684B4496EC2D07E /* Camera */,
 				6D314620D9546E2584A6412F /* Common */,
+				A11CE0000000000000000016 /* Library */,
 				3318C03949E712C9E9A433AD /* Scan */,
 				746F1C0B123C5F0066008AF9 /* Settings */,
 				5323FB511A4044C9AD86300F /* Shortcuts */,
@@ -119,6 +133,14 @@
 				32B4866D7522DE78914F33DF /* Transfer */,
 			);
 			path = BarcodePhotoSync;
+			sourceTree = "<group>";
+		};
+		A11CE0000000000000000016 /* Library */ = {
+			isa = PBXGroup;
+			children = (
+				A11CE0000000000000000013 /* PhotoLibraryImporter.swift */,
+			);
+			path = Library;
 			sourceTree = "<group>";
 		};
 		5323FB511A4044C9AD86300F /* Shortcuts */ = {
@@ -143,6 +165,7 @@
 			children = (
 				FEA93D4E37D929ABD0115C94 /* FileStorage.swift */,
 				ABD838F098E1529A1A979774 /* ImageCompressor.swift */,
+				A11CE0000000000000000002 /* Theme.swift */,
 				2A56BB181045A089A4DBD5C4 /* Toast.swift */,
 			);
 			path = Common;
@@ -174,6 +197,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 2BFF4178D2109D4C9B883DF9 /* Build configuration list for PBXNativeTarget "BarcodePhotoSync" */;
 			buildPhases = (
+				A11CE0000000000000000007 /* Resources */,
 				C92EDCBB9AAC33241211F71C /* Sources */,
 			);
 			buildRules = (
@@ -220,14 +244,29 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		A11CE0000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A11CE0000000000000000005 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		C92EDCBB9AAC33241211F71C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A11CE0000000000000000001 /* Theme.swift in Sources */,
+				A11CE0000000000000000003 /* CameraLens.swift in Sources */,
 				4507685D04DC6C45624AB44A /* AppDelegate.swift in Sources */,
 				751D23653590D0C8943752C0 /* AppShortcuts.swift in Sources */,
-				CD371E5EF26F2B9755971659 /* CameraViewController.swift in Sources */,
+				A11CE0000000000000000012 /* PhotoLibraryImporter.swift in Sources */,
+				A11CE0000000000000000017 /* CameraViewController.swift in Sources */,
+				A11CE0000000000000000019 /* CaptureGroupStore.swift in Sources */,
 				5DE874DAB43A4202B23B7B41 /* Constants.swift in Sources */,
 				B92BDFF00E2D366ED92843B7 /* FileStorage.swift in Sources */,
 				1FF05A91B04A189FBB3FE0D1 /* ImageCompressor.swift in Sources */,
@@ -377,9 +416,10 @@
 		ACFAA847B03ECDB80E67DD0F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = D5Q2N4A6W9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = BarcodePhotoSync/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -397,9 +437,10 @@
 		B1745B88897B48821E401AFC /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = D5Q2N4A6W9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = BarcodePhotoSync/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

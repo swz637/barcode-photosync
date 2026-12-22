@@ -20,10 +20,10 @@ enum Constants {
 
     // MARK: - 扫码
 
-    static let scanFrameWidth: CGFloat = 280
-    static let scanFrameHeight: CGFloat = 120
-    static let scanFrameCornerRadius: CGFloat = 8
-    static let scanFrameBorderWidth: CGFloat = 2
+    static let scanFrameWidth: CGFloat = 304
+    static let scanFrameHeight: CGFloat = 168
+    static let scanFrameCornerRadius: CGFloat = 28
+    static let scanFrameBorderWidth: CGFloat = 3
 
     /// 扫码历史条数上限
     static let historyLimit = 20

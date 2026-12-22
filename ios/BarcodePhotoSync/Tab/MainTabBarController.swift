@@ -5,9 +5,11 @@ final class MainTabBarController: UITabBarController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
-        tabBar.isTranslucent = false
-        tabBar.tintColor = .systemGreen
+        view.backgroundColor = AMTheme.background
+        tabBar.isTranslucent = true
+        tabBar.tintColor = AMTheme.accentBright
+        tabBar.unselectedItemTintColor = AMTheme.textSecondary
+        tabBar.backgroundColor = .clear
 
         viewControllers = [
             wrap(ScanViewController(), title: "扫码", image: "barcode.viewfinder"),
@@ -27,7 +29,7 @@ final class MainTabBarController: UITabBarController {
 
     private func wrap(_ controller: UIViewController, title: String, image: String) -> UINavigationController {
         let nav = UINavigationController(rootViewController: controller)
-        nav.navigationBar.prefersLargeTitles = false
+        nav.navigationBar.prefersLargeTitles = true
         controller.tabBarItem = UITabBarItem(title: title,
                                              image: UIImage(systemName: image),
                                              selectedImage: UIImage(systemName: image))
@@ -41,7 +43,9 @@ final class MainTabBarController: UITabBarController {
     /// 传输 Tab 显示未完成条数
     private func updateTransferBadge() {
         guard let items = tabBar.items, items.count > 2 else { return }
-        let pending = PhotoQueueStore.shared.all().filter { $0.status == .waiting || $0.status == .uploading }.count
+        let pending = PhotoQueueStore.shared.all().filter {
+            $0.status == .collecting || $0.status == .waiting || $0.status == .uploading
+        }.count
         items[2].badgeValue = pending > 0 ? "\(pending)" : nil
     }
 }

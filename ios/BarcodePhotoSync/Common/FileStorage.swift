@@ -25,10 +25,15 @@ enum FileStorage {
 
     /// IMG_yyyyMMdd_HHmmss_SSS.jpg
     static func newFileName(date: Date = Date()) -> String {
+        newFileName(prefix: "IMG", fileExtension: "jpg", date: date)
+    }
+
+    /// 可按前缀与扩展名生成，例如 VID_yyyyMMdd_HHmmss_SSS.mov
+    static func newFileName(prefix: String, fileExtension: String, date: Date = Date()) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd_HHmmss_SSS"
-        return "IMG_\(formatter.string(from: date)).jpg"
+        return "\(prefix)_\(formatter.string(from: date)).\(fileExtension)"
     }
 
     /// 同名文件追加序号，不覆盖
@@ -49,10 +54,29 @@ enum FileStorage {
     /// 写入照片原图，返回 Documents 下的相对路径（如 Photos/IMG_xxx.jpg）
     @discardableResult
     static func saveJPEG(_ data: Data, fileName: String) throws -> String {
+        try saveFile(data: data, fileName: fileName)
+    }
+
+    /// 预分配一个不会覆盖已有文件的保存路径。
+    static func reserveFileURL(fileName: String) -> (relativePath: String, url: URL) {
         let name = uniqueName(fileName, in: photosURL)
-        let url = photosURL.appendingPathComponent(name)
-        try data.write(to: url, options: .atomic)
-        return "Photos/\(name)"
+        return ("Photos/\(name)", photosURL.appendingPathComponent(name))
+    }
+
+    /// 保存二进制文件，返回 Documents 下的相对路径。
+    @discardableResult
+    static func saveFile(data: Data, fileName: String) throws -> String {
+        let reserved = reserveFileURL(fileName: fileName)
+        try data.write(to: reserved.url, options: .atomic)
+        return reserved.relativePath
+    }
+
+    /// 复制一个外部文件到 App 沙盒，返回 Documents 下的相对路径。
+    @discardableResult
+    static func saveFile(copying sourceURL: URL, fileName: String) throws -> String {
+        let reserved = reserveFileURL(fileName: fileName)
+        try FileManager.default.copyItem(at: sourceURL, to: reserved.url)
+        return reserved.relativePath
     }
 
     /// 生成并写入缩略图，返回相对路径

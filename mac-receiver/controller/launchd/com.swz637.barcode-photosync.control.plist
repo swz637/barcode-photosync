@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.swz637.barcode-photosync.control</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Applications/条码照片同步.app/Contents/MacOS/BarcodePhotoSyncControl</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+	<key>StandardOutPath</key>
+	<string>/Users/m1mba/Library/Logs/BarcodePhotoSync/controller.stdout.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/m1mba/Library/Logs/BarcodePhotoSync/controller.stderr.log</string>
+</dict>
+</plist>

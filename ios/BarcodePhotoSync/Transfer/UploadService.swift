@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import CryptoKit
+import UniformTypeIdentifiers
 
 /// 上传相关的错误
 enum UploadError: LocalizedError {
@@ -34,6 +35,7 @@ final class UploadService: NSObject, URLSessionDataDelegate {
     private struct Pending {
         let completion: (Result<String, Error>) -> Void
         let progress: ((Double) -> Void)?
+        let temporaryFile: URL?
         var data = Data()
     }
 
@@ -52,8 +54,18 @@ final class UploadService: NSObject, URLSessionDataDelegate {
     // MARK: - 哈希
 
     static func sha256(of url: URL) -> String? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return sha256(of: data)
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+
+        var hasher = SHA256()
+        do {
+            while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                hasher.update(data: chunk)
+            }
+        } catch {
+            return nil
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     static func sha256(of data: Data) -> String {
@@ -68,17 +80,18 @@ final class UploadService: NSObject, URLSessionDataDelegate {
 
     // MARK: - 上传
 
-    /// 上传单张照片，成功时返回服务器 msg
+    /// 上传照片或视频，成功时返回服务器 msg
     func upload(fileURL: URL,
                 fileName: String,
                 sha256: String,
                 source: PhotoTask.Source,
                 captureTime: Date,
+                groupFolder: String? = nil,
                 to baseURL: URL,
                 progress: ((Double) -> Void)? = nil,
                 completion: @escaping (Result<String, Error>) -> Void) {
 
-        guard let fileData = try? Data(contentsOf: fileURL) else {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
             completion(.failure(UploadError.fileMissing))
             return
         }
@@ -88,41 +101,70 @@ final class UploadService: NSObject, URLSessionDataDelegate {
         }
 
         let boundary = "Boundary-\(UUID().uuidString)"
-        var body = Data()
+        let bodyURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("photosync-upload-\(UUID().uuidString).multipart")
 
-        func append(_ text: String) {
-            body.append(Data(text.utf8))
+        do {
+            FileManager.default.createFile(atPath: bodyURL.path, contents: nil)
+            let output = try FileHandle(forWritingTo: bodyURL)
+            defer { try? output.close() }
+
+            func append(_ text: String) throws {
+                try output.write(contentsOf: Data(text.utf8))
+            }
+
+            func appendField(_ name: String, _ value: String) throws {
+                try append("--\(boundary)\r\n")
+                try append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n")
+                try append("\(value)\r\n")
+            }
+
+            let pathExtension = (fileName as NSString).pathExtension.lowercased()
+            let mimeType = UTType(filenameExtension: pathExtension)?.preferredMIMEType
+                ?? "application/octet-stream"
+
+            try append("--\(boundary)\r\n")
+            try append("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n")
+            try append("Content-Type: \(mimeType)\r\n\r\n")
+
+            let input = try FileHandle(forReadingFrom: fileURL)
+            defer { try? input.close() }
+            while let chunk = try input.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                try output.write(contentsOf: chunk)
+            }
+            try append("\r\n")
+
+            try appendField("fileName", fileName)
+            try appendField("deviceName", UIDevice.current.name)
+            try appendField("captureTime", Self.iso8601String(from: captureTime))
+            try appendField("sha256", sha256)
+            try appendField("source", source.rawValue)
+            if let groupFolder, !groupFolder.isEmpty {
+                try appendField("groupFolder", groupFolder)
+            }
+            try append("--\(boundary)--\r\n")
+            try output.close()
+
+            var request = URLRequest(url: targetURL)
+            request.httpMethod = "POST"
+            request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            if let fileSize = try? bodyURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                request.setValue(String(fileSize), forHTTPHeaderField: "Content-Length")
+            }
+
+            let task = session.uploadTask(with: request, fromFile: bodyURL)
+            lock.lock()
+            pendings[task.taskIdentifier] = Pending(
+                completion: completion,
+                progress: progress,
+                temporaryFile: bodyURL
+            )
+            lock.unlock()
+            task.resume()
+        } catch {
+            try? FileManager.default.removeItem(at: bodyURL)
+            completion(.failure(UploadError.network(error.localizedDescription)))
         }
-
-        func appendField(_ name: String, _ value: String) {
-            append("--\(boundary)\r\n")
-            append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n")
-            append("\(value)\r\n")
-        }
-
-        append("--\(boundary)\r\n")
-        append("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n")
-        append("Content-Type: image/jpeg\r\n\r\n")
-        body.append(fileData)
-        append("\r\n")
-
-        appendField("fileName", fileName)
-        appendField("deviceName", UIDevice.current.name)
-        appendField("captureTime", Self.iso8601String(from: captureTime))
-        appendField("sha256", sha256)
-        appendField("source", source.rawValue)
-
-        append("--\(boundary)--\r\n")
-
-        var request = URLRequest(url: targetURL)
-        request.httpMethod = "POST"
-        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-
-        let task = session.uploadTask(with: request, from: body)
-        lock.lock()
-        pendings[task.taskIdentifier] = Pending(completion: completion, progress: progress)
-        lock.unlock()
-        task.resume()
     }
 
     // MARK: - 健康检查
@@ -138,7 +180,11 @@ final class UploadService: NSObject, URLSessionDataDelegate {
 
         let task = session.dataTask(with: request)
         lock.lock()
-        pendings[task.taskIdentifier] = Pending(completion: completion, progress: nil)
+        pendings[task.taskIdentifier] = Pending(
+            completion: completion,
+            progress: nil,
+            temporaryFile: nil
+        )
         lock.unlock()
         task.resume()
     }
@@ -167,6 +213,9 @@ final class UploadService: NSObject, URLSessionDataDelegate {
         let pending = pendings.removeValue(forKey: task.taskIdentifier)
         lock.unlock()
         guard let pending else { return }
+        if let temporaryFile = pending.temporaryFile {
+            try? FileManager.default.removeItem(at: temporaryFile)
+        }
 
         let finish: (Result<String, Error>) -> Void = { result in
             DispatchQueue.main.async { pending.completion(result) }

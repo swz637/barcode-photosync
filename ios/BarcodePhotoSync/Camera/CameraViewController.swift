@@ -1,9 +1,9 @@
 import UIKit
 import AVFoundation
-import Photos
+import PhotosUI
 import AudioToolbox
 
-/// 相机拍照页
+/// 拍照页：飓风相机风格的专业控制条，固定 4:3 取景，按组拍照、按组上传。
 final class CameraViewController: UIViewController {
 
     // MARK: - 相机
@@ -11,152 +11,383 @@ final class CameraViewController: UIViewController {
     private let sessionQueue = DispatchQueue(label: "camera.session")
     private let captureSession = AVCaptureSession()
     private let photoOutput = AVCapturePhotoOutput()
-    private var previewLayer: AVCaptureVideoPreviewLayer!
+    private var previewLayer: AVCaptureVideoPreviewLayer?
     private var videoInput: AVCaptureDeviceInput?
-    private var currentPosition: AVCaptureDevice.Position = .back
+    private var captureDevice: AVCaptureDevice?
+    private var lensOptions: [CameraLens.LensOption] = []
+    private var currentLensIndex = 0
     private var isSessionConfigured = false
+    private var isSessionStarted = false
     private var isCapturing = false
+
+    // MARK: - 拍照状态
+
+    private enum FlashSetting {
+        case auto
+        case on
+        case off
+
+        var title: String {
+            switch self {
+            case .auto: return "自动"
+            case .on: return "开启"
+            case .off: return "关闭"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .auto: return "bolt.badge.automatic.fill"
+            case .on: return "bolt.fill"
+            case .off: return "bolt.slash.fill"
+            }
+        }
+
+        var captureMode: AVCaptureDevice.FlashMode {
+            switch self {
+            case .auto: return .auto
+            case .on: return .on
+            case .off: return .off
+            }
+        }
+
+        var next: FlashSetting {
+            switch self {
+            case .auto: return .on
+            case .on: return .off
+            case .off: return .auto
+            }
+        }
+    }
+
+    private var flashSetting: FlashSetting = .auto
+
+    // 手动选择相册照片/视频时，也加入当前正在拍摄的组。
+    private var isImportingPhotos = false
+    private var pendingResults: [PHPickerResult] = []
+    private var importIndex = 0
+    private var importAdded = 0
+    private var importFailed = 0
+    private var importSkipped = 0
 
     // MARK: - UI
 
-    private let previewView = UIView()
+    private let titleLabel: UILabel = {
+        let label = UILabel()
+        label.text = "拍照"
+        label.textColor = AMTheme.textPrimary
+        label.font = AMTheme.displayFont(34)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private let subtitleLabel: UILabel = {
+        let label = UILabel()
+        label.textColor = AMTheme.textSecondary
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.numberOfLines = 1
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private let groupBadge: PaddedLabel = {
+        let label = PaddedLabel()
+        label.textColor = .white
+        label.font = .systemFont(ofSize: 12, weight: .bold)
+        label.textAlignment = .center
+        label.backgroundColor = AMTheme.accent.withAlphaComponent(0.96)
+        label.layer.cornerRadius = 15
+        label.clipsToBounds = true
+        label.insets = UIEdgeInsets(top: 7, left: 12, bottom: 7, right: 12)
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private let previewContainer: UIView = {
+        let view = UIView()
+        view.backgroundColor = .black
+        view.layer.cornerRadius = 26
+        view.layer.cornerCurve = .continuous
+        view.clipsToBounds = true
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }()
+
+    private let gridView = CameraGridView()
     private let focusRing = UIView()
 
-    private lazy var torchButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "flashlight.off.fill"), for: .normal)
-        button.tintColor = .white
-        button.backgroundColor = UIColor.black.withAlphaComponent(0.45)
-        button.layer.cornerRadius = 22
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.addTarget(self, action: #selector(toggleTorch), for: .touchUpInside)
+    private let lensBadge: PaddedLabel = {
+        let label = PaddedLabel()
+        label.text = "1× 广角 · 4:3"
+        label.textColor = .white
+        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.46)
+        label.layer.cornerRadius = 12
+        label.clipsToBounds = true
+        label.insets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private let unavailableLabel: UILabel = {
+        let label = UILabel()
+        label.text = "相机不可用\n请确认设备有摄像头并已允许访问"
+        label.textColor = .white
+        label.font = .systemFont(ofSize: 15, weight: .semibold)
+        label.textAlignment = .center
+        label.numberOfLines = 0
+        label.isHidden = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private lazy var albumButton: UIButton = {
+        let button = AMButton.circle(symbol: "photo.on.rectangle.angled",
+                                     diameter: 42,
+                                     label: "从系统相册选择照片和视频")
+        button.configuration?.baseBackgroundColor = UIColor.black.withAlphaComponent(0.46)
+        button.configuration?.baseForegroundColor = .white
+        button.configuration?.background.strokeColor = UIColor.white.withAlphaComponent(0.16)
+        button.addTarget(self, action: #selector(pickFromLibrary), for: .touchUpInside)
         return button
+    }()
+
+    private let lensControl: UISegmentedControl = {
+        let control = UISegmentedControl(items: [])
+        control.selectedSegmentTintColor = AMTheme.accent
+        control.backgroundColor = AMTheme.elevated
+        control.setTitleTextAttributes([
+            .foregroundColor: AMTheme.textPrimary,
+            .font: UIFont.systemFont(ofSize: 13, weight: .semibold)
+        ], for: .normal)
+        control.setTitleTextAttributes([
+            .foregroundColor: UIColor.white,
+            .font: UIFont.systemFont(ofSize: 13, weight: .bold)
+        ], for: .selected)
+        control.layer.cornerRadius = 19
+        control.layer.cornerCurve = .continuous
+        control.clipsToBounds = true
+        control.isEnabled = false
+        control.translatesAutoresizingMaskIntoConstraints = false
+        return control
+    }()
+
+    private lazy var flashButton: UIButton = {
+        let button = AMButton.secondary(title: "闪光 自动", symbol: "bolt.badge.automatic.fill", height: 44)
+        styleCompactButton(button)
+        button.addTarget(self, action: #selector(toggleFlash), for: .touchUpInside)
+        button.accessibilityLabel = "切换闪光灯模式"
+        return button
+    }()
+
+    private lazy var startGroupButton: UIButton = {
+        let button = AMButton.secondary(title: "开始新组", symbol: "folder.badge.plus", height: 44)
+        styleCompactButton(button)
+        button.addTarget(self, action: #selector(startNewGroup), for: .touchUpInside)
+        button.accessibilityLabel = "上传当前组并开始新组"
+        return button
+    }()
+
+    private let shutterRing: UIView = {
+        let view = UIView()
+        view.layer.cornerRadius = 49
+        view.layer.borderWidth = 2
+        view.layer.borderColor = UIColor.black.withAlphaComponent(0.18).cgColor
+        view.isUserInteractionEnabled = false
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
     }()
 
     private lazy var shutterButton: UIButton = {
         let button = UIButton(type: .custom)
-        button.backgroundColor = .white
-        button.layer.cornerRadius = 36
+        button.backgroundColor = AMTheme.accent
+        button.layer.cornerRadius = 42
         button.layer.borderWidth = 4
-        button.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.95).cgColor
+        button.setImage(AMButton.image("camera.fill", pointSize: 26, weight: .bold), for: .normal)
+        button.tintColor = .white
         button.translatesAutoresizingMaskIntoConstraints = false
         button.addTarget(self, action: #selector(capturePhoto), for: .touchUpInside)
+        button.accessibilityLabel = "拍照"
         return button
     }()
-
-    private lazy var switchButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "arrow.triangle.2.circlepath.camera"), for: .normal)
-        button.tintColor = .white
-        button.backgroundColor = UIColor.black.withAlphaComponent(0.45)
-        button.layer.cornerRadius = 22
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.addTarget(self, action: #selector(switchCamera), for: .touchUpInside)
-        return button
-    }()
-
-    private lazy var thumbnailButton: UIButton = {
-        let button = UIButton(type: .custom)
-        button.backgroundColor = UIColor.white.withAlphaComponent(0.15)
-        button.layer.cornerRadius = 8
-        button.layer.masksToBounds = true
-        button.layer.borderWidth = 1
-        button.layer.borderColor = UIColor.white.withAlphaComponent(0.5).cgColor
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.addTarget(self, action: #selector(openLatestPreview), for: .touchUpInside)
-        return button
-    }()
-
-    private var isTorchOn = false
 
     // MARK: - 生命周期
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        view.backgroundColor = AMTheme.background
         title = "拍照"
         setupUI()
         setupGestures()
-        requestCameraAccessIfNeeded()
+        refreshControls()
+
         NotificationCenter.default.addObserver(self,
-                                               selector: #selector(refreshThumbnail),
+                                               selector: #selector(refreshControls),
                                                name: PhotoQueueStore.didChangeNotification,
                                                object: nil)
-        refreshThumbnail()
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(refreshControls),
+                                               name: CaptureGroupStore.didChangeNotification,
+                                               object: nil)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(appDidBecomeActive),
+                                               name: UIApplication.didBecomeActiveNotification,
+                                               object: nil)
+        requestCameraAccessIfNeeded()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
-        startSessionIfNeeded()
-        refreshThumbnail()
+        refreshControls()
+        if isSessionConfigured {
+            startSessionIfNeeded()
+        } else {
+            requestCameraAccessIfNeeded()
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         stopSession()
-        if isTorchOn { setTorch(false) }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        previewLayer?.frame = previewContainer.bounds
+        updateCaptureConnections()
+    }
+
+    @objc private func appDidBecomeActive() {
+        guard view.window != nil else { return }
+        if isSessionConfigured {
+            startSessionIfNeeded()
+        } else {
+            requestCameraAccessIfNeeded()
+        }
     }
 
     // MARK: - UI
 
     private func setupUI() {
-        previewView.translatesAutoresizingMaskIntoConstraints = false
-        previewView.backgroundColor = .black
-        view.addSubview(previewView)
+        [titleLabel, groupBadge, subtitleLabel, previewContainer, lensControl,
+         flashButton, startGroupButton, shutterRing, shutterButton].forEach {
+            view.addSubview($0)
+        }
 
-        focusRing.layer.borderColor = UIColor.systemYellow.cgColor
+        gridView.translatesAutoresizingMaskIntoConstraints = false
+        gridView.isUserInteractionEnabled = false
+        unavailableLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        focusRing.layer.borderColor = AMTheme.accentBright.cgColor
         focusRing.layer.borderWidth = 1.5
-        focusRing.layer.cornerRadius = 4
+        focusRing.layer.cornerRadius = 10
         focusRing.isHidden = true
-        focusRing.frame = CGRect(x: 0, y: 0, width: 70, height: 70)
+        focusRing.frame = CGRect(x: 0, y: 0, width: 66, height: 66)
 
-        [torchButton, thumbnailButton, shutterButton, switchButton].forEach { view.addSubview($0) }
+        [gridView, lensBadge, albumButton, unavailableLabel].forEach {
+            previewContainer.addSubview($0)
+        }
+
+        let preferredWidth = previewContainer.widthAnchor.constraint(equalToConstant: 390)
+        preferredWidth.priority = UILayoutPriority(750)
+        let minimumWidth = previewContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: 180)
+        minimumWidth.priority = UILayoutPriority(500)
 
         NSLayoutConstraint.activate([
-            previewView.topAnchor.constraint(equalTo: view.topAnchor),
-            previewView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            previewView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            previewView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            preferredWidth,
+            minimumWidth,
 
-            torchButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
-            torchButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            torchButton.widthAnchor.constraint(equalToConstant: 44),
-            torchButton.heightAnchor.constraint(equalToConstant: 44),
+            titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 22),
+            titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+
+            groupBadge.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            groupBadge.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            groupBadge.leadingAnchor.constraint(greaterThanOrEqualTo: titleLabel.trailingAnchor, constant: 8),
+
+            subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20),
+            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
+
+            previewContainer.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 10),
+            previewContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            previewContainer.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -28),
+            previewContainer.heightAnchor.constraint(equalTo: previewContainer.widthAnchor, multiplier: 4.0 / 3.0),
+            previewContainer.bottomAnchor.constraint(lessThanOrEqualTo: lensControl.topAnchor, constant: -10),
+
+            gridView.topAnchor.constraint(equalTo: previewContainer.topAnchor),
+            gridView.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor),
+            gridView.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor),
+            gridView.bottomAnchor.constraint(equalTo: previewContainer.bottomAnchor),
+
+            lensBadge.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor, constant: 12),
+            lensBadge.topAnchor.constraint(equalTo: previewContainer.topAnchor, constant: 12),
+
+            albumButton.topAnchor.constraint(equalTo: previewContainer.topAnchor, constant: 11),
+            albumButton.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor, constant: -12),
+
+            unavailableLabel.centerXAnchor.constraint(equalTo: previewContainer.centerXAnchor),
+            unavailableLabel.centerYAnchor.constraint(equalTo: previewContainer.centerYAnchor),
+            unavailableLabel.leadingAnchor.constraint(greaterThanOrEqualTo: previewContainer.leadingAnchor, constant: 24),
+            unavailableLabel.trailingAnchor.constraint(lessThanOrEqualTo: previewContainer.trailingAnchor, constant: -24),
+
+            lensControl.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            lensControl.widthAnchor.constraint(equalTo: previewContainer.widthAnchor),
+            lensControl.heightAnchor.constraint(equalToConstant: 38),
+            lensControl.bottomAnchor.constraint(equalTo: shutterButton.topAnchor, constant: -18),
 
             shutterButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            shutterButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -32),
-            shutterButton.widthAnchor.constraint(equalToConstant: 72),
-            shutterButton.heightAnchor.constraint(equalToConstant: 72),
+            shutterButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            shutterButton.widthAnchor.constraint(equalToConstant: 84),
+            shutterButton.heightAnchor.constraint(equalToConstant: 84),
 
-            thumbnailButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 30),
-            thumbnailButton.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
-            thumbnailButton.widthAnchor.constraint(equalToConstant: 52),
-            thumbnailButton.heightAnchor.constraint(equalToConstant: 52),
+            shutterRing.centerXAnchor.constraint(equalTo: shutterButton.centerXAnchor),
+            shutterRing.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
+            shutterRing.widthAnchor.constraint(equalToConstant: 98),
+            shutterRing.heightAnchor.constraint(equalToConstant: 98),
 
-            switchButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -30),
-            switchButton.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
-            switchButton.widthAnchor.constraint(equalToConstant: 44),
-            switchButton.heightAnchor.constraint(equalToConstant: 44)
+            flashButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            flashButton.trailingAnchor.constraint(equalTo: shutterButton.leadingAnchor, constant: -12),
+            flashButton.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
+            flashButton.heightAnchor.constraint(equalToConstant: 44),
+
+            startGroupButton.leadingAnchor.constraint(equalTo: shutterButton.trailingAnchor, constant: 12),
+            startGroupButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            startGroupButton.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
+            startGroupButton.heightAnchor.constraint(equalToConstant: 44)
         ])
+
+        lensControl.addTarget(self, action: #selector(lensChanged(_:)), for: .valueChanged)
+    }
+
+    private func styleCompactButton(_ button: UIButton) {
+        guard var configuration = button.configuration else { return }
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
+        configuration.imagePadding = 4
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
+            var attributes = $0
+            attributes.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+            return attributes
+        }
+        button.configuration = configuration
     }
 
     private func setupGestures() {
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTapFocus(_:)))
-        previewView.addGestureRecognizer(tap)
-
-        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
-        previewView.addGestureRecognizer(pinch)
+        previewContainer.addGestureRecognizer(tap)
     }
 
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        previewLayer?.frame = previewView.bounds
-    }
-
-    // MARK: - 权限
+    // MARK: - 权限与会话
 
     private func requestCameraAccessIfNeeded() {
+        guard !isSessionConfigured else { return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             configureSessionIfNeeded()
@@ -178,6 +409,7 @@ final class CameraViewController: UIViewController {
     }
 
     private func showPermissionAlert() {
+        unavailableLabel.isHidden = false
         let alert = UIAlertController(title: "需要相机权限",
                                       message: "请在系统设置中允许本 App 使用摄像头",
                                       preferredStyle: .alert)
@@ -190,84 +422,227 @@ final class CameraViewController: UIViewController {
         present(alert, animated: true)
     }
 
-    // MARK: - 会话配置
-
     private func configureSessionIfNeeded() {
         guard !isSessionConfigured else { return }
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: currentPosition),
-              let input = try? AVCaptureDeviceInput(device: device) else {
-            Toast.show("当前设备不支持相机", in: view)
+
+        let options = CameraLens.selectableOptions()
+        guard !options.isEmpty else {
+            unavailableLabel.isHidden = false
+            refreshControls()
+            return
+        }
+
+        let defaultIndex = CameraLens.defaultOptionIndex(in: options)
+        let selectedOption = options[defaultIndex]
+        guard let input = try? AVCaptureDeviceInput(device: selectedOption.device) else {
+            unavailableLabel.isHidden = false
+            refreshControls()
             return
         }
 
         captureSession.beginConfiguration()
         captureSession.sessionPreset = .photo
-        if captureSession.canAddInput(input) {
-            captureSession.addInput(input)
-            videoInput = input
+        guard captureSession.canAddInput(input), captureSession.canAddOutput(photoOutput) else {
+            captureSession.commitConfiguration()
+            unavailableLabel.isHidden = false
+            refreshControls()
+            return
         }
-        if captureSession.canAddOutput(photoOutput) {
-            captureSession.addOutput(photoOutput)
-        }
+        captureSession.addInput(input)
+        captureSession.addOutput(photoOutput)
         captureSession.commitConfiguration()
 
+        videoInput = input
+        captureDevice = selectedOption.device
+        lensOptions = options
+        currentLensIndex = defaultIndex
         isSessionConfigured = true
+        isSessionStarted = false
+        unavailableLabel.isHidden = true
 
-        previewLayer = AVCaptureVideoPreviewLayer(session: captureSession)
-        previewLayer.videoGravity = .resizeAspectFill
-        previewLayer.frame = previewView.bounds
-        previewView.layer.insertSublayer(previewLayer, at: 0)
+        let layer = AVCaptureVideoPreviewLayer(session: captureSession)
+        layer.videoGravity = .resizeAspect
+        layer.frame = previewContainer.bounds
+        previewContainer.layer.insertSublayer(layer, at: 0)
+        previewLayer = layer
 
-        torchButton.isEnabled = device.hasTorch
-        torchButton.alpha = device.hasTorch ? 1 : 0.4
-
-        startSessionIfNeeded()
+        lensControl.removeAllSegments()
+        for (index, option) in options.enumerated() {
+            lensControl.insertSegment(withTitle: option.selectorTitle, at: index, animated: false)
+        }
+        lensControl.selectedSegmentIndex = defaultIndex
+        updateLensUI()
+        updateCaptureConnections()
+        updateFlashUI()
+        refreshControls()
     }
 
     private func startSessionIfNeeded() {
-        guard isSessionConfigured else { return }
+        guard isSessionConfigured, !isSessionStarted else { return }
+        isSessionStarted = true
         sessionQueue.async { [weak self] in
-            guard let self, !self.captureSession.isRunning else { return }
-            self.captureSession.startRunning()
+            guard let self else { return }
+            if !self.captureSession.isRunning {
+                self.captureSession.startRunning()
+            }
         }
     }
 
     private func stopSession() {
+        guard isSessionStarted else { return }
+        isSessionStarted = false
         sessionQueue.async { [weak self] in
             guard let self, self.captureSession.isRunning else { return }
             self.captureSession.stopRunning()
         }
     }
 
-    // MARK: - 对焦与变焦
+    private func updateCaptureConnections() {
+        guard let previewLayer else { return }
+        if #available(iOS 17.0, *) {
+            let angle: CGFloat = 90
+            if let connection = previewLayer.connection,
+               connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
+            if let connection = photoOutput.connection(with: .video),
+               connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
+        } else {
+            if let connection = previewLayer.connection, connection.isVideoOrientationSupported {
+                connection.videoOrientation = .portrait
+            }
+            if let connection = photoOutput.connection(with: .video),
+               connection.isVideoOrientationSupported {
+                connection.videoOrientation = .portrait
+            }
+        }
+    }
+
+    // MARK: - 镜头与闪光灯
+
+    private func updateLensUI() {
+        guard lensOptions.indices.contains(currentLensIndex) else { return }
+        let option = lensOptions[currentLensIndex]
+        lensBadge.text = "\(option.title) · 4:3"
+    }
+
+    private var flashAvailable: Bool {
+        guard let device = captureDevice, device.position == .back, device.hasFlash else { return false }
+        guard device.isFlashAvailable else { return false }
+        let modes = photoOutput.supportedFlashModes
+        return modes.contains(.on) || modes.contains(.auto)
+    }
+
+    private func updateFlashUI() {
+        guard var configuration = flashButton.configuration else { return }
+        if !flashAvailable {
+            configuration.title = "闪光 不可用"
+            configuration.image = AMButton.image("bolt.slash.fill", pointSize: 15)
+            configuration.baseForegroundColor = AMTheme.textTertiary
+            configuration.baseBackgroundColor = AMTheme.elevated
+        } else {
+            configuration.title = "闪光 \(flashSetting.title)"
+            configuration.image = AMButton.image(flashSetting.symbol, pointSize: 15) ?? AMButton.image("bolt.fill", pointSize: 15)
+            configuration.baseForegroundColor = flashSetting == .off ? AMTheme.textSecondary : AMTheme.accent
+            configuration.baseBackgroundColor = flashSetting == .on
+                ? AMTheme.accent.withAlphaComponent(0.14)
+                : AMTheme.elevated
+        }
+        flashButton.configuration = configuration
+    }
+
+    @objc private func toggleFlash() {
+        guard flashAvailable else { return }
+        flashSetting = flashSetting.next
+        updateFlashUI()
+    }
+
+    @objc private func lensChanged(_ control: UISegmentedControl) {
+        let targetIndex = control.selectedSegmentIndex
+        guard targetIndex != currentLensIndex,
+              lensOptions.indices.contains(targetIndex),
+              let oldInput = videoInput else {
+            control.selectedSegmentIndex = currentLensIndex
+            return
+        }
+
+        let newInput: AVCaptureDeviceInput
+        do {
+            newInput = try AVCaptureDeviceInput(device: lensOptions[targetIndex].device)
+        } catch {
+            control.selectedSegmentIndex = currentLensIndex
+            Toast.show("此镜头暂时不可用", in: view)
+            return
+        }
+
+        var didSwitch = false
+        sessionQueue.sync {
+            captureSession.beginConfiguration()
+            captureSession.removeInput(oldInput)
+            if captureSession.canAddInput(newInput) {
+                captureSession.addInput(newInput)
+                didSwitch = true
+            } else {
+                captureSession.addInput(oldInput)
+            }
+            captureSession.commitConfiguration()
+        }
+
+        if didSwitch {
+            videoInput = newInput
+            captureDevice = lensOptions[targetIndex].device
+            currentLensIndex = targetIndex
+            updateLensUI()
+            updateCaptureConnections()
+            updateFlashUI()
+            refreshControls()
+            UISelectionFeedbackGenerator().selectionChanged()
+        } else {
+            control.selectedSegmentIndex = currentLensIndex
+            Toast.show("此镜头暂时不可用", in: view)
+        }
+    }
+
+    // MARK: - 控制状态
+
+    @objc private func refreshControls() {
+        let group = CaptureGroupStore.shared.currentGroup
+        let count = PhotoQueueStore.shared.all().filter {
+            $0.groupFolder == group.folderName && $0.status == .collecting
+        }.count
+
+        groupBadge.text = "\(group.displayName) · \(count) 张"
+        subtitleLabel.text = count > 0
+            ? "本组 \(count) 张 · 点「开始新组」上传本组"
+            : "4:3 画幅 · 按组拍摄，按组上传"
+
+        let idle = isSessionConfigured && !isCapturing && !isImportingPhotos
+        shutterButton.isEnabled = idle
+        shutterButton.alpha = idle ? 1 : 0.55
+        lensControl.isEnabled = idle && lensOptions.count > 1
+        lensControl.alpha = idle ? 1 : 0.6
+        let canFlash = flashAvailable && idle
+        flashButton.isEnabled = canFlash
+        flashButton.alpha = canFlash ? 1 : 0.45
+        let canStartGroup = count > 0 && idle
+        startGroupButton.isEnabled = canStartGroup
+        startGroupButton.alpha = canStartGroup ? 1 : 0.45
+        albumButton.isEnabled = idle
+        albumButton.alpha = idle ? 1 : 0.5
+        updateFlashUI()
+    }
+
+    // MARK: - 对焦
 
     @objc private func handleTapFocus(_ gesture: UITapGestureRecognizer) {
-        let point = gesture.location(in: previewView)
+        guard let device = captureDevice, device.isFocusPointOfInterestSupported else { return }
+        let point = gesture.location(in: previewContainer)
         showFocusRing(at: point)
-        focus(at: point)
-    }
 
-    private func showFocusRing(at point: CGPoint) {
-        focusRing.isHidden = false
-        focusRing.center = point
-        focusRing.transform = CGAffineTransform(scaleX: 1.4, y: 1.4)
-        focusRing.alpha = 1
-        previewView.addSubview(focusRing)
-
-        UIView.animate(withDuration: 0.25, animations: {
-            self.focusRing.transform = .identity
-        }, completion: { _ in
-            UIView.animate(withDuration: 0.3, delay: 0.5, animations: {
-                self.focusRing.alpha = 0
-            }, completion: { _ in
-                self.focusRing.isHidden = true
-            })
-        })
-    }
-
-    private func focus(at point: CGPoint) {
-        guard let device = videoInput?.device, device.isFocusPointOfInterestSupported else { return }
-        let devicePoint = previewLayer.captureDevicePointConverted(fromLayerPoint: point)
+        let devicePoint = previewLayer?.captureDevicePointConverted(fromLayerPoint: point)
+            ?? CGPoint(x: 0.5, y: 0.5)
         do {
             try device.lockForConfiguration()
             device.focusPointOfInterest = devicePoint
@@ -282,86 +657,29 @@ final class CameraViewController: UIViewController {
         }
     }
 
-    @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
-        guard let device = videoInput?.device else { return }
+    private func showFocusRing(at point: CGPoint) {
+        focusRing.removeFromSuperview()
+        focusRing.center = point
+        focusRing.transform = CGAffineTransform(scaleX: 1.4, y: 1.4)
+        focusRing.alpha = 1
+        focusRing.isHidden = false
+        previewContainer.addSubview(focusRing)
 
-        switch gesture.state {
-        case .began:
-            pinchBaseZoom = device.videoZoomFactor
-        case .changed:
-            let maxZoom = min(device.activeFormat.videoMaxZoomFactor, 5.0)
-            let target = pinchBaseZoom * gesture.scale
-            let clamped = max(1.0, min(maxZoom, target))
-            do {
-                try device.lockForConfiguration()
-                device.videoZoomFactor = clamped
-                device.unlockForConfiguration()
-            } catch {
-                // 忽略
-            }
-        default:
-            break
-        }
-    }
-
-    private var pinchBaseZoom: CGFloat = 1.0
-
-    // MARK: - 手电筒 / 切换摄像头
-
-    @objc private func toggleTorch() {
-        setTorch(!isTorchOn)
-    }
-
-    private func setTorch(_ on: Bool) {
-        guard let device = videoInput?.device, device.hasTorch else { return }
-        do {
-            try device.lockForConfiguration()
-            device.torchMode = on ? .on : .off
-            device.unlockForConfiguration()
-            isTorchOn = on
-            torchButton.setImage(UIImage(systemName: on ? "flashlight.on.fill" : "flashlight.off.fill"),
-                                 for: .normal)
-            torchButton.tintColor = on ? .systemYellow : .white
-        } catch {
-            Toast.show("手电筒不可用", in: view)
-        }
-    }
-
-    @objc private func switchCamera() {
-        guard isSessionConfigured else { return }
-        let target: AVCaptureDevice.Position = currentPosition == .back ? .front : .back
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: target),
-              let input = try? AVCaptureDeviceInput(device: device) else { return }
-
-        if isTorchOn { setTorch(false) }
-
-        sessionQueue.async { [weak self] in
-            guard let self else { return }
-            self.captureSession.beginConfiguration()
-            if let current = self.videoInput {
-                self.captureSession.removeInput(current)
-            }
-            if self.captureSession.canAddInput(input) {
-                self.captureSession.addInput(input)
-                self.videoInput = input
-                self.currentPosition = target
-            } else if let current = self.videoInput {
-                self.captureSession.addInput(current)
-            }
-            self.captureSession.commitConfiguration()
-
-            DispatchQueue.main.async {
-                let hasTorch = self.videoInput?.device.hasTorch ?? false
-                self.torchButton.isEnabled = hasTorch
-                self.torchButton.alpha = hasTorch ? 1 : 0.4
-            }
-        }
+        UIView.animate(withDuration: 0.22, animations: {
+            self.focusRing.transform = .identity
+        }, completion: { _ in
+            UIView.animate(withDuration: 0.25, delay: 0.5, animations: {
+                self.focusRing.alpha = 0
+            }, completion: { _ in
+                self.focusRing.isHidden = true
+            })
+        })
     }
 
     // MARK: - 拍照
 
     @objc private func capturePhoto() {
-        guard isSessionConfigured, !isCapturing else { return }
+        guard isSessionConfigured, !isCapturing, !isImportingPhotos else { return }
 
         if let available = FileStorage.availableDiskSpace(), available < 50 * 1024 * 1024 {
             Toast.show("可用存储空间不足，请先清理", in: view)
@@ -369,11 +687,12 @@ final class CameraViewController: UIViewController {
         }
 
         isCapturing = true
+        refreshControls()
         animateShutter()
 
         let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-        if let device = videoInput?.device, device.hasTorch, isTorchOn {
-            settings.flashMode = .on
+        if flashAvailable, photoOutput.supportedFlashModes.contains(flashSetting.captureMode) {
+            settings.flashMode = flashSetting.captureMode
         }
         photoOutput.capturePhoto(with: settings, delegate: self)
     }
@@ -389,12 +708,26 @@ final class CameraViewController: UIViewController {
         })
     }
 
-    /// 保存照片并生成队列任务
-    private func persist(image: UIImage) {
+    private func finishCapture(image: UIImage?, message: String?) {
+        isCapturing = false
+        if let image {
+            let normalized = ImageCompressor.cropToFourThree(image)
+            if persist(image: normalized) {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+        } else if let message {
+            Toast.show(message, in: view)
+        }
+        refreshControls()
+    }
+
+    /// 保存照片并生成当前组内的 collecting 任务；点「开始新组」后才会上传。
+    @discardableResult
+    private func persist(image: UIImage) -> Bool {
         let compress = SettingsStore.shared.compressBeforeUpload
         guard let data = ImageCompressor.encodeJPEG(image, compress: compress) else {
             Toast.show("照片编码失败", in: view)
-            return
+            return false
         }
 
         let fileName = FileStorage.newFileName()
@@ -403,93 +736,141 @@ final class CameraViewController: UIViewController {
             relativePath = try FileStorage.saveJPEG(data, fileName: fileName)
         } catch {
             Toast.show("照片保存失败", in: view)
-            return
+            return false
         }
 
-        let thumbnailPath = FileStorage.saveThumbnail(from: image, fileName: fileName)
+        let actualName = (relativePath as NSString).lastPathComponent
+        let thumbnailPath = FileStorage.saveThumbnail(from: image, fileName: actualName)
         let fileURL = FileStorage.absoluteURL(for: relativePath)
+        let now = Date()
 
         let task = PhotoTask(id: UUID().uuidString,
-                             fileName: (relativePath as NSString).lastPathComponent,
+                             fileName: actualName,
                              localPath: relativePath,
                              thumbnailPath: thumbnailPath,
                              fileSize: data.count,
-                             createTime: Date(),
-                             captureTime: Date(),
+                             createTime: now,
+                             captureTime: now,
                              source: .app,
-                             status: .waiting,
+                             status: .collecting,
                              retryCount: 0,
                              sha256: UploadService.sha256(of: fileURL) ?? "",
                              uploadedTime: nil,
                              localDeleted: false,
-                             errorMessage: nil)
+                             errorMessage: nil,
+                             mediaType: .photo,
+                             assetIdentifier: nil,
+                             groupFolder: CaptureGroupStore.shared.currentGroup.folderName)
 
         guard PhotoQueueStore.shared.add(task) else {
             FileStorage.delete(relativePath: relativePath)
             FileStorage.delete(relativePath: thumbnailPath)
             Toast.show("待传队列已满（\(Constants.queueLimit) 条），请先清理", in: view)
+            return false
+        }
+
+        refreshControls()
+        return true
+    }
+
+    @objc private func startNewGroup() {
+        guard !isCapturing, !isImportingPhotos else { return }
+        let groupStore = CaptureGroupStore.shared
+        let previous = groupStore.currentGroup
+        let groupTasks = PhotoQueueStore.shared.all().filter {
+            $0.groupFolder == previous.folderName && $0.status == .collecting
+        }
+        guard !groupTasks.isEmpty else {
+            Toast.show("先拍几张照片，再开始新组", in: view)
             return
         }
 
-        if SettingsStore.shared.saveToPhotoLibrary {
-            saveToPhotoLibrary(image)
-        }
-
-        if SettingsStore.shared.autoUploadAfterCapture {
-            TransferManager.shared.upload(id: task.id)
-        }
-
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        refreshThumbnail()
+        let ids = groupTasks.sorted { $0.createTime < $1.createTime }.map { $0.id }
+        groupStore.startNewGroup()
+        refreshControls()
+        TransferManager.shared.uploadGroup(ids: ids)
+        let nextGroup = groupStore.currentGroup
+        Toast.show("\(previous.displayName)已提交上传，已开始\(nextGroup.displayName)", in: view)
     }
 
-    private func saveToPhotoLibrary(_ image: UIImage) {
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else { return }
-            PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAsset(from: image)
+    // MARK: - 从相册选择照片/视频，加入当前组
+
+    @objc private func pickFromLibrary() {
+        guard !isImportingPhotos, !isCapturing else { return }
+        var configuration = PHPickerConfiguration(photoLibrary: .shared())
+        configuration.filter = .any(of: [.images, .videos])
+        configuration.selectionLimit = 0
+        configuration.preferredAssetRepresentationMode = .current
+
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    private func beginImport(_ results: [PHPickerResult]) {
+        guard !results.isEmpty, !isImportingPhotos else { return }
+        pendingResults = results
+        importIndex = 0
+        importAdded = 0
+        importFailed = 0
+        importSkipped = 0
+        isImportingPhotos = true
+        refreshControls()
+        importNextResult()
+    }
+
+    private func importNextResult() {
+        guard importIndex < pendingResults.count else {
+            finishImport()
+            return
+        }
+
+        let pickerResult = pendingResults[importIndex]
+        importIndex += 1
+        let groupFolder = CaptureGroupStore.shared.currentGroup.folderName
+
+        PhotoLibraryImporter.makeTask(from: pickerResult, groupFolder: groupFolder) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let task):
+                    if PhotoQueueStore.shared.add(task) {
+                        self.importAdded += 1
+                    } else {
+                        FileStorage.delete(relativePath: task.localPath)
+                        FileStorage.delete(relativePath: task.thumbnailPath)
+                        self.importFailed += 1
+                        self.importSkipped += self.pendingResults.count - self.importIndex
+                        self.finishImport()
+                        return
+                    }
+                case .failure:
+                    self.importFailed += 1
+                }
+                self.importNextResult()
             }
         }
     }
 
-    // MARK: - 缩略图与预览
+    private func finishImport() {
+        let added = importAdded
+        let failed = importFailed
+        let skipped = importSkipped
+        pendingResults = []
+        importIndex = 0
+        isImportingPhotos = false
+        refreshControls()
 
-    @objc private func refreshThumbnail() {
-        let latest = PhotoQueueStore.shared.all().first
-        thumbnailButton.setImage(nil, for: .normal)
-        thumbnailButton.subviews.forEach { $0.removeFromSuperview() }
-
-        guard let latest,
-              let thumbnailPath = latest.thumbnailPath,
-              FileStorage.exists(thumbnailPath),
-              let image = UIImage(contentsOfFile: FileStorage.absoluteURL(for: thumbnailPath).path) else {
-            let placeholder = UIImageView(image: UIImage(systemName: "photo"))
-            placeholder.tintColor = UIColor.white.withAlphaComponent(0.6)
-            placeholder.contentMode = .scaleAspectFit
-            placeholder.frame = CGRect(x: 12, y: 12, width: 28, height: 28)
-            thumbnailButton.addSubview(placeholder)
-            return
+        if added > 0 {
+            var message = "已加入\(CaptureGroupStore.shared.currentGroup.displayName) \(added) 项"
+            if failed > 0 { message += "，失败 \(failed) 项" }
+            if skipped > 0 { message += "，队列已满跳过 \(skipped) 项" }
+            Toast.show(message, in: view)
+        } else if skipped > 0 {
+            Toast.show("待传队列已满，请先清理后再选择", in: view)
+        } else if failed > 0 {
+            Toast.show("没有可导入的内容，请重试", in: view)
         }
-
-        let imageView = UIImageView(image: image)
-        imageView.contentMode = .scaleAspectFill
-        imageView.clipsToBounds = true
-        imageView.frame = thumbnailButton.bounds
-        imageView.isUserInteractionEnabled = false
-        thumbnailButton.addSubview(imageView)
-    }
-
-    @objc private func openLatestPreview() {
-        guard let latest = PhotoQueueStore.shared.all().first,
-              FileStorage.exists(latest.localPath) else {
-            // 没有本地原图（已清理）时跳到传输页
-            tabBarController?.selectedIndex = 2
-            return
-        }
-        let controller = PhotoPreviewViewController(task: latest)
-        let nav = UINavigationController(rootViewController: controller)
-        nav.modalPresentationStyle = .fullScreen
-        present(nav, animated: true)
     }
 }
 
@@ -500,14 +881,60 @@ extension CameraViewController: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput,
                      didFinishProcessingPhoto photo: AVCapturePhoto,
                      error: Error?) {
-        isCapturing = false
-
         guard error == nil,
               let data = photo.fileDataRepresentation(),
               let image = UIImage(data: data) else {
-            Toast.show("拍照失败，请重试", in: view)
+            DispatchQueue.main.async { [weak self] in
+                self?.finishCapture(image: nil, message: "拍照失败，请重试")
+            }
             return
         }
-        persist(image: image)
+        DispatchQueue.main.async { [weak self] in
+            self?.finishCapture(image: image, message: nil)
+        }
+    }
+}
+
+// MARK: - PHPickerViewControllerDelegate
+
+extension CameraViewController: PHPickerViewControllerDelegate {
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true) { [weak self] in
+            self?.beginImport(results)
+        }
+    }
+}
+
+// MARK: - Rule-of-thirds grid
+
+private final class CameraGridView: UIView {
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        context.setStrokeColor(UIColor.white.withAlphaComponent(0.28).cgColor)
+        context.setLineWidth(0.7)
+
+        for fraction in [CGFloat(1.0 / 3.0), CGFloat(2.0 / 3.0)] {
+            let x = rect.width * fraction
+            context.move(to: CGPoint(x: x, y: 0))
+            context.addLine(to: CGPoint(x: x, y: rect.height))
+            let y = rect.height * fraction
+            context.move(to: CGPoint(x: 0, y: y))
+            context.addLine(to: CGPoint(x: rect.width, y: y))
+        }
+        context.strokePath()
     }
 }

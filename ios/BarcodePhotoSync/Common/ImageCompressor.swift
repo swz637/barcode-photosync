@@ -17,6 +17,34 @@ enum ImageCompressor {
         }
     }
 
+    /// 居中裁成固定的 4:3（竖屏为 3:4）画幅，保证成片比例与取景框一致。
+    static func cropToFourThree(_ image: UIImage) -> UIImage {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return image }
+        let targetAspect: CGFloat = 3.0 / 4.0
+        let currentAspect = size.width / size.height
+        guard abs(currentAspect - targetAspect) > 0.005 else { return image }
+
+        let cropRect: CGRect
+        if currentAspect > targetAspect {
+            let width = size.height * targetAspect
+            cropRect = CGRect(x: (size.width - width) / 2, y: 0, width: width, height: size.height)
+        } else {
+            let height = size.width / targetAspect
+            cropRect = CGRect(x: 0, y: (size.height - height) / 2, width: size.width, height: height)
+        }
+
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: cropRect.size, format: format).image { _ in
+            image.draw(in: CGRect(x: -cropRect.minX,
+                                  y: -cropRect.minY,
+                                  width: size.width,
+                                  height: size.height))
+        }
+    }
+
     /// 按设置压缩并编码为 JPEG
     static func encodeJPEG(_ image: UIImage, compress: Bool) -> Data? {
         let target = compress ? resize(image, maxDimension: Constants.compressMaxDimension) : image

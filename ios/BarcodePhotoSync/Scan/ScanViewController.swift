@@ -3,7 +3,7 @@ import AVFoundation
 import Vision
 import PhotosUI
 
-/// 条码扫描页
+/// 条码扫描页：固定使用后置超广角，Apple Music 风格浮层。
 final class ScanViewController: UIViewController {
 
     // MARK: - 相机
@@ -22,71 +22,124 @@ final class ScanViewController: UIViewController {
 
     // MARK: - UI
 
-    private let scanFrameView: UIView = {
-        let view = UIView()
-        view.layer.borderColor = UIColor.systemGreen.cgColor
-        view.layer.borderWidth = Constants.scanFrameBorderWidth
-        view.layer.cornerRadius = Constants.scanFrameCornerRadius
+    private let topFade: AMGradientView = {
+        let view = AMGradientView(
+            colors: [UIColor.white.withAlphaComponent(0.96), UIColor.white.withAlphaComponent(0)],
+            startPoint: CGPoint(x: 0.5, y: 0),
+            endPoint: CGPoint(x: 0.5, y: 1)
+        )
         view.translatesAutoresizingMaskIntoConstraints = false
         return view
+    }()
+
+    private let bottomFade: AMGradientView = {
+        let view = AMGradientView(
+            colors: [UIColor.white.withAlphaComponent(0), UIColor.white.withAlphaComponent(0.97)],
+            startPoint: CGPoint(x: 0.5, y: 0),
+            endPoint: CGPoint(x: 0.5, y: 1)
+        )
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }()
+
+    private let titleLabel: UILabel = {
+        let label = UILabel()
+        label.text = "扫描"
+        label.textColor = AMTheme.textPrimary
+        label.font = AMTheme.displayFont(34)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private let subtitleLabel: UILabel = {
+        let label = UILabel()
+        label.text = "超广角实时识别 · 对准条码自动捕获"
+        label.textColor = AMTheme.textSecondary
+        label.font = .systemFont(ofSize: 14, weight: .medium)
+        label.numberOfLines = 1
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private let lensBadgeLabel: PaddedLabel = {
+        let label = PaddedLabel()
+        label.text = "超广角 0.5×"
+        label.textColor = .white
+        label.font = .systemFont(ofSize: 12, weight: .bold)
+        label.backgroundColor = AMTheme.accent.withAlphaComponent(0.94)
+        label.layer.cornerRadius = 15
+        label.clipsToBounds = true
+        label.insets = UIEdgeInsets(top: 7, left: 12, bottom: 7, right: 12)
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
     }()
 
     private let resultLabel: PaddedLabel = {
         let label = PaddedLabel()
         label.text = "将条形码放入框内"
-        label.textColor = .white
-        label.font = .systemFont(ofSize: 16, weight: .medium)
+        label.textColor = AMTheme.textPrimary
+        label.font = .systemFont(ofSize: 15, weight: .semibold)
         label.textAlignment = .center
-        label.backgroundColor = UIColor.black.withAlphaComponent(0.6)
-        label.layer.cornerRadius = 10
+        label.backgroundColor = AMTheme.surface.withAlphaComponent(0.88)
+        label.layer.cornerRadius = 18
+        label.layer.borderWidth = 1
+        label.layer.borderColor = AMTheme.separator.cgColor
         label.clipsToBounds = true
-        label.numberOfLines = 2
+        label.numberOfLines = 3
+        label.lineBreakMode = .byTruncatingMiddle
+        label.insets = UIEdgeInsets(top: 14, left: 18, bottom: 14, right: 18)
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()
 
+    private let scanFrameView: AMGradientBorderView = {
+        let view = AMGradientBorderView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }()
+
+    private let scanLine: AMGradientView = {
+        let view = AMGradientView(
+            colors: [AMTheme.accentBright.withAlphaComponent(0), AMTheme.accentBright,
+                     .white, AMTheme.accentBright, AMTheme.accentBright.withAlphaComponent(0)],
+            startPoint: CGPoint(x: 0, y: 0.5),
+            endPoint: CGPoint(x: 1, y: 0.5)
+        )
+        view.alpha = 0.95
+        view.layer.shadowColor = AMTheme.accent.cgColor
+        view.layer.shadowOpacity = 0.9
+        view.layer.shadowRadius = 6
+        view.layer.shadowOffset = .zero
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }()
+
     private lazy var rescanButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setTitle("重新扫描", for: .normal)
-        button.setTitleColor(.white, for: .normal)
-        button.backgroundColor = .systemGreen
-        button.layer.cornerRadius = 22
-        button.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
-        button.translatesAutoresizingMaskIntoConstraints = false
+        let button = AMButton.primary(title: "继续扫描", symbol: "arrow.clockwise", height: 52)
         button.isHidden = true
         button.addTarget(self, action: #selector(rescanTapped), for: .touchUpInside)
         return button
     }()
 
     private lazy var torchButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "flashlight.off.fill"), for: .normal)
-        button.tintColor = .white
-        button.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        button.layer.cornerRadius = 25
-        button.translatesAutoresizingMaskIntoConstraints = false
+        let button = AMButton.circle(symbol: "flashlight.off.fill", diameter: 52, label: "手电筒")
         button.addTarget(self, action: #selector(toggleTorch), for: .touchUpInside)
         return button
     }()
 
     private lazy var albumButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "photo.on.rectangle"), for: .normal)
-        button.tintColor = .white
-        button.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        button.layer.cornerRadius = 25
-        button.translatesAutoresizingMaskIntoConstraints = false
+        let button = AMButton.circle(symbol: "photo.on.rectangle.angled",
+                                     diameter: 52,
+                                     label: "从相册识别")
         button.addTarget(self, action: #selector(openAlbum), for: .touchUpInside)
         return button
     }()
 
     private lazy var historyButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setImage(UIImage(systemName: "clock.arrow.circlepath"), for: .normal)
-        button.tintColor = .white
-        button.backgroundColor = UIColor.black.withAlphaComponent(0.5)
-        button.layer.cornerRadius = 22
-        button.translatesAutoresizingMaskIntoConstraints = false
+        let button = AMButton.circle(symbol: "clock.arrow.circlepath",
+                                     diameter: 52,
+                                     label: "扫码历史")
         button.addTarget(self, action: #selector(showHistory), for: .touchUpInside)
         return button
     }()
@@ -95,8 +148,8 @@ final class ScanViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
-        title = "扫码"
+        view.backgroundColor = AMTheme.background
+        title = "扫描"
         setupUI()
         requestCameraAccessIfNeeded()
     }
@@ -104,12 +157,24 @@ final class ScanViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
-        startSessionIfNeeded()
+        applyCapturedAppearance()
+        if !isCaptured {
+            startSessionIfNeeded()
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        view.layoutIfNeeded()
+        if !isCaptured {
+            startScanLineAnimation()
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         stopSession()
+        stopScanLineAnimation()
         if isTorchOn { setTorch(false) }
     }
 
@@ -120,39 +185,59 @@ final class ScanViewController: UIViewController {
         previewLayer.videoGravity = .resizeAspectFill
         view.layer.addSublayer(previewLayer)
 
-        [scanFrameView, resultLabel, rescanButton, torchButton, albumButton, historyButton].forEach {
+        [topFade, bottomFade, titleLabel, subtitleLabel, lensBadgeLabel,
+         resultLabel, scanFrameView, torchButton, albumButton, historyButton, rescanButton].forEach {
             view.addSubview($0)
         }
+        scanFrameView.addSubview(scanLine)
 
         NSLayoutConstraint.activate([
-            scanFrameView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            scanFrameView.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40),
-            scanFrameView.widthAnchor.constraint(equalToConstant: Constants.scanFrameWidth),
-            scanFrameView.heightAnchor.constraint(equalToConstant: Constants.scanFrameHeight),
+            topFade.topAnchor.constraint(equalTo: view.topAnchor),
+            topFade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            topFade.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            topFade.heightAnchor.constraint(equalToConstant: 250),
+
+            bottomFade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bottomFade.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bottomFade.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bottomFade.heightAnchor.constraint(equalToConstant: 250),
+
+            titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 22),
+            titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+
+            lensBadgeLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            lensBadgeLabel.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+
+            subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
+            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20),
 
             resultLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             resultLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            resultLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+            resultLabel.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 18),
+
+            scanFrameView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            scanFrameView.topAnchor.constraint(equalTo: resultLabel.bottomAnchor, constant: 24),
+            scanFrameView.widthAnchor.constraint(equalToConstant: Constants.scanFrameWidth),
+            scanFrameView.heightAnchor.constraint(equalToConstant: Constants.scanFrameHeight),
+
+            scanLine.leadingAnchor.constraint(equalTo: scanFrameView.leadingAnchor, constant: 20),
+            scanLine.trailingAnchor.constraint(equalTo: scanFrameView.trailingAnchor, constant: -20),
+            scanLine.topAnchor.constraint(equalTo: scanFrameView.topAnchor, constant: 16),
+            scanLine.heightAnchor.constraint(equalToConstant: 2),
+
+            torchButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 28),
+            torchButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+
+            albumButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            albumButton.centerYAnchor.constraint(equalTo: torchButton.centerYAnchor),
+
+            historyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28),
+            historyButton.centerYAnchor.constraint(equalTo: torchButton.centerYAnchor),
 
             rescanButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            rescanButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -32),
-            rescanButton.widthAnchor.constraint(equalToConstant: 160),
-            rescanButton.heightAnchor.constraint(equalToConstant: 44),
-
-            torchButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 30),
-            torchButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -32),
-            torchButton.widthAnchor.constraint(equalToConstant: 50),
-            torchButton.heightAnchor.constraint(equalToConstant: 50),
-
-            albumButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -30),
-            albumButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -32),
-            albumButton.widthAnchor.constraint(equalToConstant: 50),
-            albumButton.heightAnchor.constraint(equalToConstant: 50),
-
-            historyButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            historyButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
-            historyButton.widthAnchor.constraint(equalToConstant: 44),
-            historyButton.heightAnchor.constraint(equalToConstant: 44)
+            rescanButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+            rescanButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 210)
         ])
     }
 
@@ -160,6 +245,42 @@ final class ScanViewController: UIViewController {
         super.viewDidLayoutSubviews()
         previewLayer.frame = view.bounds
         updateRectOfInterest()
+    }
+
+    // MARK: - 扫描动效
+
+    private func startScanLineAnimation() {
+        guard !isCaptured, scanFrameView.bounds.height > 32 else { return }
+        scanLine.layer.removeAllAnimations()
+        scanLine.transform = .identity
+        scanLine.isHidden = false
+        view.layoutIfNeeded()
+        let travel = max(scanFrameView.bounds.height - 34, 16)
+        UIView.animate(withDuration: 1.8,
+                       delay: 0,
+                       options: [.repeat, .autoreverse, .curveEaseInOut, .allowUserInteraction]) {
+            self.scanLine.transform = CGAffineTransform(translationX: 0, y: travel)
+        }
+    }
+
+    private func stopScanLineAnimation() {
+        scanLine.layer.removeAllAnimations()
+        scanLine.transform = .identity
+        scanLine.isHidden = true
+    }
+
+    private func applyCapturedAppearance() {
+        resultLabel.backgroundColor = isCaptured
+            ? AMTheme.accent.withAlphaComponent(0.96)
+            : AMTheme.surface.withAlphaComponent(0.88)
+        resultLabel.textColor = isCaptured ? .white : AMTheme.textPrimary
+        resultLabel.layer.borderColor = isCaptured
+            ? UIColor.clear.cgColor
+            : AMTheme.separator.cgColor
+        scanFrameView.isHidden = isCaptured
+        scanLine.isHidden = isCaptured
+        rescanButton.isHidden = !isCaptured
+        [torchButton, albumButton, historyButton].forEach { $0.isHidden = isCaptured }
     }
 
     // MARK: - 权限
@@ -174,7 +295,7 @@ final class ScanViewController: UIViewController {
                     guard let self else { return }
                     if granted {
                         self.configureSessionIfNeeded()
-                        self.startSessionIfNeeded()
+                        if !self.isCaptured { self.startSessionIfNeeded() }
                     } else {
                         self.showPermissionAlert()
                     }
@@ -203,7 +324,8 @@ final class ScanViewController: UIViewController {
     private func configureSessionIfNeeded() {
         guard !isSessionConfigured else { return }
 
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+        // 始终优先选用后置超广角；仅无超广角硬件的旧设备回退到广角。
+        guard let device = CameraLens.preferredBackDevice(),
               let input = try? AVCaptureDeviceInput(device: device),
               captureSession.canAddInput(input) else {
             resultLabel.text = "当前设备不支持相机"
@@ -227,13 +349,19 @@ final class ScanViewController: UIViewController {
         captureDevice = device
         isSessionConfigured = true
 
+        let ultraWide = CameraLens.isUltraWide(device)
+        lensBadgeLabel.text = CameraLens.lensTitle(for: device)
+        subtitleLabel.text = ultraWide
+            ? "超广角实时识别 · 对准条码自动捕获"
+            : "广角实时识别 · 当前设备没有超广角"
+
         torchButton.isEnabled = device.hasTorch
-        torchButton.alpha = device.hasTorch ? 1 : 0.4
+        torchButton.alpha = device.hasTorch ? 1 : 0.35
 
         updateRectOfInterest()
     }
 
-    /// 只有扫描框内才识别
+    /// 只有扫描框内才识别。
     private func updateRectOfInterest() {
         guard isSessionConfigured, scanFrameView.bounds.width > 0 else { return }
         let rect = previewLayer.metadataOutputRectConverted(fromLayerRect: scanFrameView.frame)
@@ -264,6 +392,7 @@ final class ScanViewController: UIViewController {
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         stopSession()
+        stopScanLineAnimation()
 
         if SettingsStore.shared.autoCopyBarcode {
             UIPasteboard.general.string = code
@@ -274,14 +403,15 @@ final class ScanViewController: UIViewController {
         }
 
         ScanHistoryStore.shared.add(code)
-        rescanButton.isHidden = false
+        applyCapturedAppearance()
     }
 
     @objc private func rescanTapped() {
         isCaptured = false
         resultLabel.text = "将条形码放入框内"
-        rescanButton.isHidden = true
+        applyCapturedAppearance()
         startSessionIfNeeded()
+        startScanLineAnimation()
     }
 
     // MARK: - 手电筒
@@ -297,9 +427,14 @@ final class ScanViewController: UIViewController {
             device.torchMode = on ? .on : .off
             device.unlockForConfiguration()
             isTorchOn = on
-            let imageName = on ? "flashlight.on.fill" : "flashlight.off.fill"
-            torchButton.setImage(UIImage(systemName: imageName), for: .normal)
-            torchButton.tintColor = on ? .systemYellow : .white
+
+            var configuration = torchButton.configuration
+            configuration?.image = AMButton.image(
+                on ? "flashlight.on.fill" : "flashlight.off.fill",
+                pointSize: 18
+            )
+            configuration?.baseForegroundColor = on ? AMTheme.warning : AMTheme.textPrimary
+            torchButton.configuration = configuration
         } catch {
             Toast.show("手电筒不可用", in: view)
         }
@@ -348,6 +483,7 @@ final class ScanViewController: UIViewController {
     @objc private func showHistory() {
         let controller = ScanHistoryViewController()
         let nav = UINavigationController(rootViewController: controller)
+        nav.navigationBar.prefersLargeTitles = true
         nav.modalPresentationStyle = .pageSheet
         present(nav, animated: true)
     }
