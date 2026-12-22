@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SAVE_DIR = os.path.expanduser("~/Pictures/iPhoneSync")
 
 # 监听地址与端口，需与 iOS 端「设置」里填写的端口一致
-HOST = "0.0.0.0"
+HOST = "192.168.1.10"
 PORT = 8765
 
 # 是否按日期建子目录（True: 2026-12-16/xxx.jpg；False: 直接平铺在 SAVE_DIR 下）
