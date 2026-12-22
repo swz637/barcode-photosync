@@ -32,7 +32,7 @@ CONFIG_PATH = os.environ.get("PHOTOSYNC_CONFIG_PATH") or os.path.expanduser(
 )
 
 # 监听地址与端口，需与 iOS 端「设置」里填写的端口一致
-HOST = "0.0.0.0"
+HOST = "192.168.1.10"
 PORT = 8765
 
 # 是否按日期建子目录（True: 2026-12-16/xxx.jpg；False: 直接平铺在当前保存目录下）
