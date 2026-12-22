@@ -55,9 +55,11 @@ python3 mac-receiver/mac_receiver.py
 
 **iOS 端**（需要 macOS + Xcode）
 
+仓库已附带生成好的 `BarcodePhotoSync.xcodeproj`，直接用 Xcode 打开 `ios/BarcodePhotoSync.xcodeproj` 即可；如需重新生成工程：
+
 ```bash
 brew install xcodegen
-cd ios && xcodegen generate && open BarcodePhotoSync.xcodeproj
+cd ios && xcodegen generate
 ```
 
 在 Xcode 里选 Team 与真机运行，然后到 App 的「设置」填 Mac 的 IP 与端口，点「测试连接」。
@@ -96,4 +98,5 @@ bash scripts/create-and-push.sh
 - [x] 需求文档 V3.0
 - [x] iOS 端源码（4 个 Tab、扫码、拍照、队列上传、App Intents）
 - [x] Mac 端接收脚本（`/ping`、`/upload`、SHA256 校验、同名去重）
-- [ ] Xcode 编译与真机联调（需 macOS 环境，本仓库代码尚未在 Xcode 中编译验证）
+- [x] Xcode 编译通过（Xcode 27.3，模拟器 + 真机 SDK 均 BUILD SUCCEEDED，无报错无告警）
+- [ ] 真机签名安装与扫码 / 拍照 / 传输全链路联调（需连接 iPhone）
