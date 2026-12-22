@@ -31,8 +31,9 @@ CONFIG_PATH = os.environ.get("PHOTOSYNC_CONFIG_PATH") or os.path.expanduser(
     "~/Library/Application Support/BarcodePhotoSync/config.json"
 )
 
-# 监听地址与端口，需与 iOS 端「设置」里填写的端口一致
-HOST = "192.168.1.10"
+# 监听所有本地网络接口，iOS 端通过 Mac 当前 Wi-Fi IP 连接。
+# 不要把这里写死成某个临时 IP：DHCP 地址变化后会导致服务无法启动。
+HOST = "0.0.0.0"
 PORT = 8765
 
 # 是否按日期建子目录（True: 2026-12-16/xxx.jpg；False: 直接平铺在当前保存目录下）
