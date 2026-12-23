@@ -55,7 +55,17 @@
     └── create-and-push.sh                          # 一键创建 GitHub 仓库并推送
 ```
 
-## 快速开始
+## 下载安装（普通用户）
+
+到 [Releases](https://github.com/swz637/barcode-photosync/releases/latest) 下载：
+
+- **Mac 端**：`BarcodePhotoSync-Mac-arm64.zip`（Apple Silicon，macOS 12+）——解压拖入「应用程序」，去除隔离标记后打开即可，内置接收服务，无需安装 Python；
+- **iOS 端**：`BarcodePhotoSync-iOS-unsigned.ipa`（iOS 16+）——未签名 IPA，用 Sideloadly / AltStore 以自己的 Apple ID 自签安装（免费账号 7 天有效，到期重签）。
+
+详细图文步骤见 **[`docs/下载与安装.md`](docs/下载与安装.md)**。安装包由 GitHub Actions
+（`.github/workflows/release.yml`）在推送 `v*` 标签时自动构建发布。
+
+## 快速开始（从源码运行）
 
 **Mac 端**（先起服务，控制台会打印要填的 IP）
 

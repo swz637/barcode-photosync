@@ -183,6 +183,11 @@ final class ServiceManager {
     }
 
     func start() -> CommandResult {
+        let install = ensureInstalled()
+        if let error = install.error {
+            return CommandResult(exitCode: 1, output: error)
+        }
+
         let enabled = launchctl(["enable", target])
         guard enabled.exitCode == 0 else { return enabled }
 
@@ -257,6 +262,86 @@ final class ServiceManager {
             }
         }
         return startAndWait(timeout: timeout)
+    }
+}
+
+// MARK: - 自包含安装：LaunchAgent 指向 App 内置的接收器
+
+extension ServiceManager {
+    /// App 包内打包的接收器可执行文件（PyInstaller onedir 产物）。
+    var bundledReceiverURL: URL? {
+        let candidate = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Resources/mac-receiver/mac_receiver")
+        guard FileManager.default.isExecutableFile(atPath: candidate.path) else {
+            return nil
+        }
+        return candidate
+    }
+
+    var logsDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/BarcodePhotoSync", isDirectory: true)
+    }
+
+    private func desiredPlist() -> [String: Any]? {
+        guard let receiver = bundledReceiverURL else { return nil }
+        return [
+            "Label": serviceLabel,
+            "ProgramArguments": [receiver.path],
+            "WorkingDirectory": receiver.deletingLastPathComponent().path,
+            "EnvironmentVariables": ["PYTHONUNBUFFERED": "1"],
+            "RunAtLoad": true,
+            "KeepAlive": true,
+            "ProcessType": "Background",
+            "ThrottleInterval": 10,
+            "StandardOutPath": logsDirectory
+                .appendingPathComponent("receiver.stdout.log").path,
+            "StandardErrorPath": logsDirectory
+                .appendingPathComponent("receiver.stderr.log").path,
+        ]
+    }
+
+    /// 确保 ~/Library/LaunchAgents 中的 plist 指向本 App 内置接收器。
+    /// 首次安装、App 被移动或路径过期时重写 plist（先 bootout 旧服务）。
+    /// changed 表示 plist 是新写入或已更新，调用方可据此自动启动服务。
+    @discardableResult
+    func ensureInstalled() -> (changed: Bool, error: String?) {
+        let plistURL = URL(fileURLWithPath: plistPath)
+
+        guard let dict = desiredPlist() else {
+            // 源码开发模式（未打包接收器）：沿用磁盘上已有的服务配置。
+            if FileManager.default.fileExists(atPath: plistPath) {
+                return (false, nil)
+            }
+            return (false, """
+            App 内未找到打包的接收器，且本机没有已安装的服务配置。
+            请使用 Releases 页面下载的完整安装包；\
+            或按 mac-receiver/README.md 手动部署 Python 接收脚本。
+            """)
+        }
+
+        do {
+            let data = try PropertyListSerialization.data(
+                fromPropertyList: dict, format: .xml, options: 0
+            )
+            if let existing = try? Data(contentsOf: plistURL), existing == data {
+                return (false, nil)
+            }
+            if probe().loaded {
+                _ = launchctl(["bootout", target])
+            }
+            try FileManager.default.createDirectory(
+                at: plistURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try FileManager.default.createDirectory(
+                at: logsDirectory, withIntermediateDirectories: true
+            )
+            try data.write(to: plistURL, options: .atomic)
+            return (true, nil)
+        } catch {
+            return (false, "写入服务配置失败：\(error.localizedDescription)")
+        }
     }
 }
 
@@ -346,6 +431,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         RunLoop.main.add(timer, forMode: .common)
         refreshTimer = timer
+
+        // 首次启动（或 App 位置变化）时安装服务配置并自动拉起接收服务。
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let install = self.manager.ensureInstalled()
+            guard install.error == nil, install.changed else { return }
+            let result = self.manager.startAndWait()
+            DispatchQueue.main.async {
+                self.refreshState()
+                if result.exitCode != 0 {
+                    self.showError(title: "无法自动启动接收服务", detail: result.output)
+                } else {
+                    self.flash("接收服务已就绪")
+                }
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

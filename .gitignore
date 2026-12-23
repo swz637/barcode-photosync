@@ -27,6 +27,11 @@ __pycache__/
 .venv/
 venv/
 
+# PyInstaller / 控制器构建产物
+mac-receiver/dist/
+mac-receiver/*.spec
+mac-receiver/controller/.build-cache/
+
 # 编辑器
 .vscode/
 .idea/
