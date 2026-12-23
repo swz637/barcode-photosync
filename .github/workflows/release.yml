@@ -1,0 +1,130 @@
+name: Build & Release
+
+# 推送 v* 标签（如 v1.3.0）自动构建并发布 Release；
+# 也可在 Actions 页面手动运行：填版本号则发布，留空则只产出构建产物（Artifacts）。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号（如 v1.3.0；留空则只构建不发布）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    name: 构建 iOS 未签名 IPA
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 选择 Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: 编译（不签名）
+        run: |
+          cd ios
+          xcodebuild \
+            -project BarcodePhotoSync.xcodeproj \
+            -target BarcodePhotoSync \
+            -configuration Release \
+            -sdk iphoneos \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$PWD/build" \
+            build
+
+      - name: 打包 IPA
+        run: |
+          cd ios/build
+          mkdir Payload
+          cp -R BarcodePhotoSync.app Payload/
+          zip -qry BarcodePhotoSync-iOS-unsigned.ipa Payload
+          ls -lh BarcodePhotoSync-iOS-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: ios/build/BarcodePhotoSync-iOS-unsigned.ipa
+          if-no-files-found: error
+
+  build-mac:
+    name: 构建 Mac 自包含 App
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 打包接收器为独立可执行（无需用户安装 Python）
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          cd mac-receiver
+          pyinstaller --noconfirm --clean --onedir --name mac_receiver mac_receiver.py
+          test -x dist/mac_receiver/mac_receiver
+
+      - name: 构建菜单栏控制器并嵌入接收器
+        run: |
+          cd mac-receiver/controller
+          RECEIVER_DIST="$PWD/../dist/mac_receiver" ./build.sh
+          test -x "build/条码照片同步.app/Contents/Resources/mac-receiver/mac_receiver"
+
+      - name: 压缩 .app（ditto 保留权限与符号链接）
+        run: |
+          cd mac-receiver/controller/build
+          ditto -c -k --sequesterRsrc --keepParent \
+            "条码照片同步.app" "BarcodePhotoSync-Mac-arm64.zip"
+          ls -lh BarcodePhotoSync-Mac-arm64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-app
+          path: mac-receiver/controller/build/BarcodePhotoSync-Mac-arm64.zip
+          if-no-files-found: error
+
+  release:
+    name: 发布 Release
+    needs: [build-ios, build-mac]
+    if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 发布到 GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.version || github.ref_name }}
+          name: ${{ github.event.inputs.version || github.ref_name }}
+          files: dist/*
+          body: |
+            ## 下载安装
+
+            ### Mac 端（Apple Silicon，macOS 12+）
+            1. 下载 `BarcodePhotoSync-Mac-arm64.zip`，解压得到「条码照片同步.app」，拖入「应用程序」文件夹。
+            2. 首次打开前，在终端执行一次（去除下载隔离标记，否则会被 Gatekeeper 拦截）：
+               ```bash
+               xattr -dr com.apple.quarantine /Applications/条码照片同步.app
+               ```
+            3. 打开 App，菜单栏出现「照片同步」图标，接收服务自动启动，无需安装 Python。
+            4. 菜单里可复制 Mac 的 IP 地址、更改照片保存文件夹（默认 `~/Pictures/iPhoneSync`）。
+
+            ### iOS 端（iOS 16+，未签名 IPA，需自签安装）
+            1. 下载 `BarcodePhotoSync-iOS-unsigned.ipa`。
+            2. 用 [Sideloadly](https://sideloadly.io/)（Windows/Mac）或 [AltStore](https://altstore.io/) 以自己的 Apple ID 签名安装到 iPhone。
+            3. iPhone 上：设置 → 通用 → VPN与设备管理 → 信任自己的开发者证书。
+            4. 免费 Apple ID 签名 7 天有效，到期用同一工具重签即可（数据保留）。
+            5. 首次使用时允许「相机」与「本地网络」权限，在设置页填 Mac 的 IP（端口 8765）。
+
+            详细步骤见仓库 `docs/下载与安装.md`。
