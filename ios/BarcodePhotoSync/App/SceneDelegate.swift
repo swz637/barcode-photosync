@@ -20,6 +20,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        CaptureGroupWorkflow.reconcileIfGroupingDisabled()
         TransferManager.shared.resumePending()
     }
 }

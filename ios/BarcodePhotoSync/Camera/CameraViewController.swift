@@ -86,8 +86,29 @@ final class CameraViewController: UIViewController {
         label.textColor = AMTheme.textSecondary
         label.font = .systemFont(ofSize: 13, weight: .medium)
         label.numberOfLines = 1
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.78
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
+    }()
+
+    private let groupingLabel: UILabel = {
+        let label = UILabel()
+        label.text = "分组"
+        label.textColor = AMTheme.textSecondary
+        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+
+    private lazy var groupingSwitch: UISwitch = {
+        let control = UISwitch()
+        control.onTintColor = AMTheme.accent
+        control.transform = CGAffineTransform(scaleX: 0.84, y: 0.84)
+        control.accessibilityLabel = "分组拍照"
+        control.translatesAutoresizingMaskIntoConstraints = false
+        control.addTarget(self, action: #selector(groupingSwitchChanged(_:)), for: .valueChanged)
+        return control
     }()
 
     private let groupBadge: PaddedLabel = {
@@ -236,6 +257,10 @@ final class CameraViewController: UIViewController {
                                                selector: #selector(appDidBecomeActive),
                                                name: UIApplication.didBecomeActiveNotification,
                                                object: nil)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(groupingSettingChanged),
+                                               name: SettingsStore.captureGroupingDidChangeNotification,
+                                               object: nil)
         requestCameraAccessIfNeeded()
     }
 
@@ -246,6 +271,7 @@ final class CameraViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
+        CaptureGroupWorkflow.reconcileIfGroupingDisabled()
         refreshControls()
         if isSessionConfigured {
             startSessionIfNeeded()
@@ -277,7 +303,7 @@ final class CameraViewController: UIViewController {
     // MARK: - UI
 
     private func setupUI() {
-        [titleLabel, groupBadge, subtitleLabel, previewContainer, lensControl,
+        [titleLabel, groupBadge, subtitleLabel, groupingLabel, groupingSwitch, previewContainer, lensControl,
          flashButton, startGroupButton, shutterRing, shutterButton].forEach {
             view.addSubview($0)
         }
@@ -313,8 +339,13 @@ final class CameraViewController: UIViewController {
             groupBadge.leadingAnchor.constraint(greaterThanOrEqualTo: titleLabel.trailingAnchor, constant: 8),
 
             subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20),
+            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: groupingLabel.leadingAnchor, constant: -8),
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
+
+            groupingSwitch.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -18),
+            groupingSwitch.centerYAnchor.constraint(equalTo: subtitleLabel.centerYAnchor),
+            groupingLabel.trailingAnchor.constraint(equalTo: groupingSwitch.leadingAnchor, constant: -2),
+            groupingLabel.centerYAnchor.constraint(equalTo: subtitleLabel.centerYAnchor),
 
             previewContainer.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 10),
             previewContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -608,17 +639,31 @@ final class CameraViewController: UIViewController {
     // MARK: - 控制状态
 
     @objc private func refreshControls() {
-        let group = CaptureGroupStore.shared.currentGroup
-        let count = PhotoQueueStore.shared.all().filter {
-            $0.groupFolder == group.folderName && $0.status == .collecting
-        }.count
+        let groupingEnabled = SettingsStore.shared.captureGroupingEnabled
+        groupingSwitch.isOn = groupingEnabled
 
-        groupBadge.text = "\(group.displayName) · \(count) 张"
-        subtitleLabel.text = count > 0
-            ? "本组 \(count) 张 · 点「开始新组」上传本组"
-            : "4:3 画幅 · 按组拍摄，按组上传"
+        var currentGroupCount = 0
+        if groupingEnabled {
+            let group = CaptureGroupStore.shared.currentGroup
+            currentGroupCount = PhotoQueueStore.shared.all().filter {
+                $0.groupFolder == group.folderName && $0.status == .collecting
+            }.count
+            groupBadge.text = "\(group.displayName) · \(currentGroupCount) 张"
+            groupBadge.textColor = .white
+            groupBadge.backgroundColor = AMTheme.accent.withAlphaComponent(0.96)
+            subtitleLabel.text = currentGroupCount > 0
+                ? "本组 \(currentGroupCount) 张 · 点「开始新组」上传本组"
+                : "4:3 画幅 · 按组拍摄，按组上传"
+        } else {
+            groupBadge.text = "不分组"
+            groupBadge.textColor = AMTheme.textSecondary
+            groupBadge.backgroundColor = AMTheme.elevated
+            subtitleLabel.text = "4:3 画幅 · 单张拍完自动上传"
+        }
+        startGroupButton.isHidden = !groupingEnabled
 
         let idle = isSessionConfigured && !isCapturing && !isImportingPhotos
+        groupingSwitch.isEnabled = !isCapturing && !isImportingPhotos
         shutterButton.isEnabled = idle
         shutterButton.alpha = idle ? 1 : 0.55
         lensControl.isEnabled = idle && lensOptions.count > 1
@@ -626,12 +671,27 @@ final class CameraViewController: UIViewController {
         let canFlash = flashAvailable && idle
         flashButton.isEnabled = canFlash
         flashButton.alpha = canFlash ? 1 : 0.45
-        let canStartGroup = count > 0 && idle
+        let canStartGroup = groupingEnabled && currentGroupCount > 0 && idle
         startGroupButton.isEnabled = canStartGroup
         startGroupButton.alpha = canStartGroup ? 1 : 0.45
         albumButton.isEnabled = idle
         albumButton.alpha = idle ? 1 : 0.5
         updateFlashUI()
+    }
+
+    @objc private func groupingSettingChanged() {
+        refreshControls()
+    }
+
+    @objc private func groupingSwitchChanged(_ control: UISwitch) {
+        SettingsStore.shared.captureGroupingEnabled = control.isOn
+        if !control.isOn {
+            let submitted = CaptureGroupWorkflow.reconcileIfGroupingDisabled()
+            if submitted > 0 {
+                Toast.show("分组拍照已关闭，上一组 \(submitted) 张已提交上传", in: view)
+            }
+        }
+        refreshControls()
     }
 
     // MARK: - 对焦
@@ -721,9 +781,13 @@ final class CameraViewController: UIViewController {
         refreshControls()
     }
 
-    /// 保存照片并生成当前组内的 collecting 任务；点「开始新组」后才会上传。
+    /// 分组开启时生成组内 collecting 任务；关闭时直接生成普通 waiting 任务并上传。
     @discardableResult
     private func persist(image: UIImage) -> Bool {
+        let groupingEnabled = SettingsStore.shared.captureGroupingEnabled
+        let groupFolder: String? = groupingEnabled
+            ? CaptureGroupStore.shared.currentGroup.folderName
+            : nil
         let compress = SettingsStore.shared.compressBeforeUpload
         guard let data = ImageCompressor.encodeJPEG(image, compress: compress) else {
             Toast.show("照片编码失败", in: view)
@@ -752,7 +816,7 @@ final class CameraViewController: UIViewController {
                              createTime: now,
                              captureTime: now,
                              source: .app,
-                             status: .collecting,
+                             status: groupingEnabled ? .collecting : .waiting,
                              retryCount: 0,
                              sha256: UploadService.sha256(of: fileURL) ?? "",
                              uploadedTime: nil,
@@ -760,7 +824,7 @@ final class CameraViewController: UIViewController {
                              errorMessage: nil,
                              mediaType: .photo,
                              assetIdentifier: nil,
-                             groupFolder: CaptureGroupStore.shared.currentGroup.folderName)
+                             groupFolder: groupFolder)
 
         guard PhotoQueueStore.shared.add(task) else {
             FileStorage.delete(relativePath: relativePath)
@@ -769,11 +833,15 @@ final class CameraViewController: UIViewController {
             return false
         }
 
+        if !groupingEnabled {
+            TransferManager.shared.upload(id: task.id)
+        }
         refreshControls()
         return true
     }
 
     @objc private func startNewGroup() {
+        guard SettingsStore.shared.captureGroupingEnabled else { return }
         guard !isCapturing, !isImportingPhotos else { return }
         let groupStore = CaptureGroupStore.shared
         let previous = groupStore.currentGroup
@@ -827,7 +895,10 @@ final class CameraViewController: UIViewController {
 
         let pickerResult = pendingResults[importIndex]
         importIndex += 1
-        let groupFolder = CaptureGroupStore.shared.currentGroup.folderName
+        let groupingEnabled = SettingsStore.shared.captureGroupingEnabled
+        let groupFolder: String? = groupingEnabled
+            ? CaptureGroupStore.shared.currentGroup.folderName
+            : nil
 
         PhotoLibraryImporter.makeTask(from: pickerResult, groupFolder: groupFolder) { [weak self] result in
             DispatchQueue.main.async {
@@ -836,6 +907,9 @@ final class CameraViewController: UIViewController {
                 case .success(let task):
                     if PhotoQueueStore.shared.add(task) {
                         self.importAdded += 1
+                        if !groupingEnabled {
+                            TransferManager.shared.upload(id: task.id)
+                        }
                     } else {
                         FileStorage.delete(relativePath: task.localPath)
                         FileStorage.delete(relativePath: task.thumbnailPath)
@@ -862,7 +936,10 @@ final class CameraViewController: UIViewController {
         refreshControls()
 
         if added > 0 {
-            var message = "已加入\(CaptureGroupStore.shared.currentGroup.displayName) \(added) 项"
+            let groupingEnabled = SettingsStore.shared.captureGroupingEnabled
+            var message = groupingEnabled
+                ? "已加入\(CaptureGroupStore.shared.currentGroup.displayName) \(added) 项"
+                : "已添加 \(added) 项，自动逐张上传"
             if failed > 0 { message += "，失败 \(failed) 项" }
             if skipped > 0 { message += "，队列已满跳过 \(skipped) 项" }
             Toast.show(message, in: view)

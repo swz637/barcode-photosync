@@ -4,6 +4,7 @@ import Foundation
 final class SettingsStore {
 
     static let shared = SettingsStore()
+    static let captureGroupingDidChangeNotification = Notification.Name("SettingsStore.captureGroupingDidChange")
 
     private let defaults = UserDefaults.standard
 
@@ -13,6 +14,7 @@ final class SettingsStore {
         static let compressBeforeUpload = "settings.compressBeforeUpload"
         static let deleteLocalAfterUpload = "settings.deleteLocalAfterUpload"
         static let autoCopyBarcode = "settings.autoCopyBarcode"
+        static let captureGroupingEnabled = "settings.captureGroupingEnabled"
     }
 
     private init() {
@@ -20,7 +22,8 @@ final class SettingsStore {
             Key.macPort: Constants.defaultMacPort,
             Key.compressBeforeUpload: true,
             Key.deleteLocalAfterUpload: false,
-            Key.autoCopyBarcode: true
+            Key.autoCopyBarcode: true,
+            Key.captureGroupingEnabled: false
         ])
     }
 
@@ -66,6 +69,18 @@ final class SettingsStore {
     var deleteLocalAfterUpload: Bool {
         get { defaults.bool(forKey: Key.deleteLocalAfterUpload) }
         set { defaults.set(newValue, forKey: Key.deleteLocalAfterUpload) }
+    }
+
+    // MARK: - 拍照
+
+    /// 分组拍照默认关闭：关闭时逐张直接上传，不发送 groupFolder。
+    var captureGroupingEnabled: Bool {
+        get { defaults.bool(forKey: Key.captureGroupingEnabled) }
+        set {
+            guard defaults.bool(forKey: Key.captureGroupingEnabled) != newValue else { return }
+            defaults.set(newValue, forKey: Key.captureGroupingEnabled)
+            NotificationCenter.default.post(name: Self.captureGroupingDidChangeNotification, object: nil)
+        }
     }
 
     // MARK: - 扫码

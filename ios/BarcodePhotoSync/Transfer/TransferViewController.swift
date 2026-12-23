@@ -235,6 +235,9 @@ final class TransferViewController: UIViewController {
         progressByID = progressByID.filter { id, _ in tasks.contains { $0.id == id } }
         tableView.reloadData()
         emptyStateView.isHidden = !tasks.isEmpty
+        emptySubtitleLabel.text = SettingsStore.shared.captureGroupingEnabled
+            ? "拍一组照片，点「开始新组」后按组上传到同一个文件夹"
+            : "拍照后自动逐张上传，可在「拍照」页开启分组拍照"
         bottomButtons.isHidden = tasks.isEmpty
         uploadAllButton.isEnabled = tasks.contains { $0.status == .waiting || $0.status == .failed }
         clearCompletedButton.isEnabled = tasks.contains { $0.status == .success }

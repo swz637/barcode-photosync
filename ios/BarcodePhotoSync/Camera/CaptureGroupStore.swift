@@ -57,3 +57,24 @@ final class CaptureGroupStore {
                             createdAt: date)
     }
 }
+
+/// 分组拍照开关切换时的清理动作。
+enum CaptureGroupWorkflow {
+
+    /// 分组拍照关闭后，把遗留的组内待完成照片提交上传并结束该组，
+    /// 避免它们永远停在 collecting，也避免重新开启时混入旧组。
+    @discardableResult
+    static func reconcileIfGroupingDisabled() -> Int {
+        guard !SettingsStore.shared.captureGroupingEnabled else { return 0 }
+
+        let collectingTasks = PhotoQueueStore.shared.all().filter { $0.status == .collecting }
+        guard !collectingTasks.isEmpty else { return 0 }
+
+        let ids = collectingTasks
+            .sorted { $0.createTime < $1.createTime }
+            .map { $0.id }
+        TransferManager.shared.uploadGroup(ids: ids)
+        CaptureGroupStore.shared.startNewGroup()
+        return ids.count
+    }
+}

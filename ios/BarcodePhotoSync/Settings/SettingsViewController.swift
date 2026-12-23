@@ -45,6 +45,8 @@ final class SettingsViewController: UIViewController {
 
     private lazy var compressSwitch = makeSwitch(SettingsStore.shared.compressBeforeUpload,
                                                  action: #selector(compressChanged(_:)))
+    private lazy var captureGroupingSwitch = makeSwitch(SettingsStore.shared.captureGroupingEnabled,
+                                                        action: #selector(captureGroupingChanged(_:)))
     private lazy var deleteLocalSwitch = makeSwitch(SettingsStore.shared.deleteLocalAfterUpload,
                                                     action: #selector(deleteLocalChanged(_:)))
     private lazy var autoCopySwitch = makeSwitch(SettingsStore.shared.autoCopyBarcode,
@@ -64,6 +66,7 @@ final class SettingsViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(false, animated: animated)
+        captureGroupingSwitch.isOn = SettingsStore.shared.captureGroupingEnabled
     }
 
     // MARK: - 布局基础
@@ -130,10 +133,14 @@ final class SettingsViewController: UIViewController {
             testResultLabel
         ]))
 
-        let cameraInfo = makeInfoLabel("拍照固定 4:3 画幅，可切换超广角、广角、长焦和前置镜头，并支持自动、开启、关闭闪光灯。\n一组拍完后点「开始新组」，这一组会作为同一个文件夹上传到 Mac。")
+        let cameraInfo = makeInfoLabel("拍照固定 4:3 画幅，可切换超广角、广角、长焦和前置镜头，并支持自动、开启、关闭闪光灯。\n分组拍照默认关闭，照片会逐张直接上传；开启后照片先进入当前组，点「开始新组」时才按组上传到同一个文件夹。")
         let openCameraButton = AMButton.secondary(title: "前往拍照", symbol: "camera.fill", height: 46)
         openCameraButton.addTarget(self, action: #selector(openCamera), for: .touchUpInside)
-        contentStack.addArrangedSubview(makeCard(title: "相机", rows: [cameraInfo, openCameraButton]))
+        contentStack.addArrangedSubview(makeCard(title: "相机", rows: [
+            makeRow(title: "分组拍照（默认关闭）", control: captureGroupingSwitch),
+            cameraInfo,
+            openCameraButton
+        ]))
 
         contentStack.addArrangedSubview(makeCard(title: "上传", rows: [
             makeRow(title: "图片上传前压缩（长边 \(Int(Constants.compressMaxDimension))、质量 \(Constants.jpegQuality)）",
@@ -302,6 +309,16 @@ final class SettingsViewController: UIViewController {
 
     @objc private func compressChanged(_ control: UISwitch) {
         SettingsStore.shared.compressBeforeUpload = control.isOn
+    }
+
+    @objc private func captureGroupingChanged(_ control: UISwitch) {
+        SettingsStore.shared.captureGroupingEnabled = control.isOn
+        if !control.isOn {
+            let submitted = CaptureGroupWorkflow.reconcileIfGroupingDisabled()
+            if submitted > 0 {
+                Toast.show("分组拍照已关闭，上一组 \(submitted) 张已提交上传", in: view)
+            }
+        }
     }
 
     @objc private func deleteLocalChanged(_ control: UISwitch) {

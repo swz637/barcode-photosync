@@ -29,12 +29,12 @@ enum PhotoLibraryImportError: LocalizedError {
     }
 }
 
-/// 将相册里选中的照片/视频复制成当前拍照分组的上传任务。
+/// 将相册里选中的照片/视频复制成上传任务；分组开启时归入当前组，关闭时直接上传。
 /// 图片按设置压缩为 JPEG；视频保留原文件，只额外生成缩略图。
 enum PhotoLibraryImporter {
 
     static func makeTask(from pickerResult: PHPickerResult,
-                         groupFolder: String,
+                         groupFolder: String?,
                          completion: @escaping (Result<PhotoTask, Error>) -> Void) {
         let provider = pickerResult.itemProvider
         let assetIdentifier = pickerResult.assetIdentifier
@@ -104,7 +104,7 @@ enum PhotoLibraryImporter {
     private static func buildPhotoTask(image: UIImage,
                                        source: PhotoTask.Source,
                                        assetIdentifier: String?,
-                                       groupFolder: String,
+                                       groupFolder: String?,
                                        completion: @escaping (Result<PhotoTask, Error>) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let compress = SettingsStore.shared.compressBeforeUpload
@@ -131,7 +131,7 @@ enum PhotoLibraryImporter {
                                  createTime: now,
                                  captureTime: now,
                                  source: source,
-                                 status: .collecting,
+                                 status: groupFolder == nil ? .waiting : .collecting,
                                  retryCount: 0,
                                  sha256: UploadService.sha256(of: fileURL) ?? "",
                                  uploadedTime: nil,
@@ -148,7 +148,7 @@ enum PhotoLibraryImporter {
                                        actualName: String,
                                        source: PhotoTask.Source,
                                        assetIdentifier: String?,
-                                       groupFolder: String,
+                                       groupFolder: String?,
                                        completion: @escaping (Result<PhotoTask, Error>) -> Void) {
         let fileURL = FileStorage.absoluteURL(for: relativePath)
         DispatchQueue.global(qos: .userInitiated).async {
@@ -168,7 +168,7 @@ enum PhotoLibraryImporter {
                                  createTime: now,
                                  captureTime: now,
                                  source: source,
-                                 status: .collecting,
+                                 status: groupFolder == nil ? .waiting : .collecting,
                                  retryCount: 0,
                                  sha256: digest,
                                  uploadedTime: nil,
