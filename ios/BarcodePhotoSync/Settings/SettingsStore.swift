@@ -59,7 +59,7 @@ final class SettingsStore {
 
     // MARK: - 上传
 
-    /// 上传前压缩
+    /// 相册导入 / 快捷指令图片是否压缩；相机成片始终保留原始 JPEG。
     var compressBeforeUpload: Bool {
         get { defaults.bool(forKey: Key.compressBeforeUpload) }
         set { defaults.set(newValue, forKey: Key.compressBeforeUpload) }

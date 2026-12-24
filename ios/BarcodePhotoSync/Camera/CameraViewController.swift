@@ -483,6 +483,7 @@ final class CameraViewController: UIViewController {
         }
         captureSession.addInput(input)
         captureSession.addOutput(photoOutput)
+        photoOutput.maxPhotoQualityPrioritization = .quality
         captureSession.commitConfiguration()
 
         videoInput = input
@@ -844,6 +845,7 @@ final class CameraViewController: UIViewController {
         animateShutter()
 
         let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+        settings.photoQualityPrioritization = .quality
         if flashAvailable, photoOutput.supportedFlashModes.contains(flashSetting.captureMode) {
             settings.flashMode = flashSetting.captureMode
         }
@@ -861,11 +863,15 @@ final class CameraViewController: UIViewController {
         })
     }
 
-    private func finishCapture(image: UIImage?, message: String?) {
+    private func finishCapture(image: UIImage?,
+                               originalJPEGData: Data? = nil,
+                               message: String?) {
         isCapturing = false
         if let image {
             let normalized = ImageCompressor.cropToFourThree(image)
-            if persist(image: normalized) {
+            // 正常 4:3 拍摄直接保存相机回传的原始 JPEG 字节，不缩放、不重新编码。
+            let originalData = normalized === image ? originalJPEGData : nil
+            if persist(image: normalized, originalJPEGData: originalData) {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             }
         } else if let message {
@@ -876,15 +882,21 @@ final class CameraViewController: UIViewController {
 
     /// 分组开启时生成组内 collecting 任务；关闭时直接生成普通 waiting 任务并上传。
     @discardableResult
-    private func persist(image: UIImage) -> Bool {
+    private func persist(image: UIImage, originalJPEGData: Data? = nil) -> Bool {
         let groupingEnabled = SettingsStore.shared.captureGroupingEnabled
         let groupFolder: String? = groupingEnabled
             ? CaptureGroupStore.shared.currentGroup.folderName
             : nil
-        let compress = SettingsStore.shared.compressBeforeUpload
-        guard let data = ImageCompressor.encodeJPEG(image, compress: compress) else {
-            Toast.show("照片编码失败", in: view)
-            return false
+        let data: Data
+        if let originalJPEGData {
+            data = originalJPEGData
+        } else {
+            // 只有需要中心裁剪成 4:3 的异常画幅才会走到这里；不缩放并使用最高 JPEG 质量。
+            guard let encoded = ImageCompressor.encodeJPEG(image, compress: false) else {
+                Toast.show("照片编码失败", in: view)
+                return false
+            }
+            data = encoded
         }
 
         let fileName = FileStorage.newFileName()
@@ -1060,7 +1072,7 @@ extension CameraViewController: AVCapturePhotoCaptureDelegate {
             return
         }
         DispatchQueue.main.async { [weak self] in
-            self?.finishCapture(image: image, message: nil)
+            self?.finishCapture(image: image, originalJPEGData: data, message: nil)
         }
     }
 }

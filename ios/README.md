@@ -14,6 +14,7 @@ Swift + UIKit，iOS 16.0+，无第三方依赖，全部使用系统原生框架�
 - 拍照默认启用**连续自动对焦和连续自动曝光**；点击对焦后先执行单次对焦/曝光，0.8 秒后再恢复连续模式，避免对焦锁死在上一个焦点。对焦范围限制保持 `.none`，让近/远距离都能搜索。
 - 闪光灯按钮循环切换 **自动 → 开启 → 关闭**；使用 `AVCapturePhotoSettings.flashMode` 生效。前置镜头或无闪光灯时按钮会禁用。
 - 拍照页副标题右侧和「设置 → 相机」都有**分组拍照开关**，默认关闭；标题右侧显示「不分组」或当前组与张数。
+- **相机成片不压缩**：拍照使用 `photoQualityPrioritization = .quality`，保存 `AVCapturePhoto` 返回的原始 JPEG 字节，不缩放、不重新做 JPEG 压缩。成片的 4032×3024 像素与方向元数据会保留（竖屏方向标记 6）。只有异常画幅需要中心裁成 4:3 时才会重新编码，并使用最高 JPEG 质量且不缩放。
 
 ## 按组拍照与按组上传
 
@@ -23,7 +24,7 @@ Swift + UIKit，iOS 16.0+，无第三方依赖，全部使用系统原生框架�
 - 分组开启时每组有唯一的 `groupFolder` 分组键，上传时作为 `groupFolder` 字段发送；Mac 端自动创建短目录 `YYYYMMDD_NN`（如 `20261222_01`）并保存到 `照片保存目录/<短目录>/<文件名>`，**一组一个文件夹**。同一组后续上传会复用同一目录。
 - 一张照片只属于一个组；同一组的照片共享 `groupFolder`。传输页对未完成组显示「组内待完成」，此时「全部上传」不会绕过组边界上传它。
 - 「从系统相册选择照片和视频」使用 `PHPickerViewController`，支持一次多选。分组开启时选中的内容加入**当前组**；分组关闭时直接作为普通任务逐张上传。
-- 图片按设置压缩为 JPEG；视频复制原文件并生成缩略图。队列模型保留素材类型和组文件夹信息。
+- 相册导入的图片按设置压缩为 JPEG；视频复制原文件并生成缩略图。相机拍出的照片不走这条压缩路径，始终保留原始 JPEG。队列模型保留素材类型和组文件夹信息。
 
 ## 环境要求
 
@@ -91,7 +92,7 @@ open BarcodePhotoSync.xcodeproj
 | `Shortcuts/UploadPhotosIntent.swift` | 暴露给快捷指令的 App Intent |
 | `Shortcuts/AppShortcuts.swift` | 默认短语注册 |
 | `Common/FileStorage.swift` | 沙盒路径、命名、缩略图、删除 |
-| `Common/ImageCompressor.swift` | 上传前压缩、4:3 成片归一 |
+| `Common/ImageCompressor.swift` | 相册导入/快捷指令图片压缩、4:3 成片归一 |
 | `Common/Theme.swift` | 全局配色、字体、渐变视图、渐变按钮工厂 |
 | `Common/Toast.swift` | 轻提示 |
 | `Assets.xcassets/AppIcon.appiconset` | App 图标（1024 像素母版 + iPhone 各尺寸） |

@@ -133,7 +133,7 @@ final class SettingsViewController: UIViewController {
             testResultLabel
         ]))
 
-        let cameraInfo = makeInfoLabel("拍照固定 4:3 画幅，可切换超广角、广角、长焦和前置镜头，并支持自动、开启、关闭闪光灯。\n分组拍照默认关闭，照片会逐张直接上传；开启后照片先进入当前组，点「开始新组」时才按组上传到同一个文件夹。")
+        let cameraInfo = makeInfoLabel("拍照固定 4:3 画幅，可切换超广角、广角、长焦和前置镜头，并支持自动、开启、关闭闪光灯。\n相机成片保留原始 JPEG，不做缩放或二次压缩。\n分组拍照默认关闭，照片会逐张直接上传；开启后照片先进入当前组，点「开始新组」时才按组上传到同一个文件夹。")
         let openCameraButton = AMButton.secondary(title: "前往拍照", symbol: "camera.fill", height: 46)
         openCameraButton.addTarget(self, action: #selector(openCamera), for: .touchUpInside)
         contentStack.addArrangedSubview(makeCard(title: "相机", rows: [
@@ -143,7 +143,7 @@ final class SettingsViewController: UIViewController {
         ]))
 
         contentStack.addArrangedSubview(makeCard(title: "上传", rows: [
-            makeRow(title: "图片上传前压缩（长边 \(Int(Constants.compressMaxDimension))、质量 \(Constants.jpegQuality)）",
+            makeRow(title: "相册导入时压缩图片（长边 \(Int(Constants.compressMaxDimension))、质量 \(Constants.jpegQuality)）",
                     control: compressSwitch),
             makeRow(title: "上传成功后删除 App 内本地副本", control: deleteLocalSwitch)
         ]))

@@ -45,9 +45,9 @@ enum ImageCompressor {
         }
     }
 
-    /// 按设置压缩并编码为 JPEG
+    /// 按设置压缩并编码为 JPEG；关闭压缩时只做最高质量的 JPEG 编码，不缩放。
     static func encodeJPEG(_ image: UIImage, compress: Bool) -> Data? {
         let target = compress ? resize(image, maxDimension: Constants.compressMaxDimension) : image
-        return target.jpegData(compressionQuality: compress ? Constants.jpegQuality : 0.95)
+        return target.jpegData(compressionQuality: compress ? Constants.jpegQuality : 1.0)
     }
 }
