@@ -19,6 +19,7 @@ final class CameraViewController: UIViewController {
     private var isSessionConfigured = false
     private var isSessionStarted = false
     private var isCapturing = false
+    private var focusResetWorkItem: DispatchWorkItem?
 
     // MARK: - 拍照状态
 
@@ -265,6 +266,7 @@ final class CameraViewController: UIViewController {
     }
 
     deinit {
+        focusResetWorkItem?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -490,6 +492,7 @@ final class CameraViewController: UIViewController {
         isSessionConfigured = true
         isSessionStarted = false
         unavailableLabel.isHidden = true
+        configureCaptureDevice(for: selectedOption)
 
         let layer = AVCaptureVideoPreviewLayer(session: captureSession)
         layer.videoGravity = .resizeAspect
@@ -551,6 +554,49 @@ final class CameraViewController: UIViewController {
         }
     }
 
+    /// 每次切镜或重新进入相机后，恢复连续自动对焦/曝光，并开启虚拟多摄的自动微距切镜。
+    @discardableResult
+    private func configureCaptureDevice(for option: CameraLens.LensOption) -> Bool {
+        let device = option.device
+        focusResetWorkItem?.cancel()
+        focusResetWorkItem = nil
+
+        do {
+            try device.lockForConfiguration()
+            let center = CGPoint(x: 0.5, y: 0.5)
+            let zoom = min(max(option.zoomFactor, device.minAvailableVideoZoomFactor),
+                           device.maxAvailableVideoZoomFactor)
+            device.videoZoomFactor = zoom
+
+            if device.isFocusPointOfInterestSupported {
+                device.focusPointOfInterest = center
+            }
+            if device.isFocusModeSupported(.continuousAutoFocus) {
+                device.focusMode = .continuousAutoFocus
+            }
+            if device.isExposurePointOfInterestSupported {
+                device.exposurePointOfInterest = center
+            }
+            if device.isExposureModeSupported(.continuousAutoExposure) {
+                device.exposureMode = .continuousAutoExposure
+            }
+            if device.isAutoFocusRangeRestrictionSupported {
+                device.autoFocusRangeRestriction = .none
+            }
+
+            if device.activePrimaryConstituentDeviceSwitchingBehavior != .unsupported {
+                device.setPrimaryConstituentDeviceSwitchingBehavior(
+                    .auto,
+                    restrictedSwitchingBehaviorConditions: []
+                )
+            }
+            device.unlockForConfiguration()
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // MARK: - 镜头与闪光灯
 
     private func updateLensUI() {
@@ -598,10 +644,27 @@ final class CameraViewController: UIViewController {
             control.selectedSegmentIndex = currentLensIndex
             return
         }
+        let targetOption = lensOptions[targetIndex]
+
+        // 虚拟多摄的多个焦段共用同一个 input，只调整 zoom factor 即可快速切换。
+        if let currentDevice = captureDevice,
+           currentDevice.uniqueID == targetOption.device.uniqueID {
+            guard configureCaptureDevice(for: targetOption) else {
+                control.selectedSegmentIndex = currentLensIndex
+                Toast.show("此镜头暂时不可用", in: view)
+                return
+            }
+            currentLensIndex = targetIndex
+            updateLensUI()
+            updateFlashUI()
+            refreshControls()
+            UISelectionFeedbackGenerator().selectionChanged()
+            return
+        }
 
         let newInput: AVCaptureDeviceInput
         do {
-            newInput = try AVCaptureDeviceInput(device: lensOptions[targetIndex].device)
+            newInput = try AVCaptureDeviceInput(device: targetOption.device)
         } catch {
             control.selectedSegmentIndex = currentLensIndex
             Toast.show("此镜头暂时不可用", in: view)
@@ -623,8 +686,9 @@ final class CameraViewController: UIViewController {
 
         if didSwitch {
             videoInput = newInput
-            captureDevice = lensOptions[targetIndex].device
+            captureDevice = targetOption.device
             currentLensIndex = targetIndex
+            configureCaptureDevice(for: targetOption)
             updateLensUI()
             updateCaptureConnections()
             updateFlashUI()
@@ -697,24 +761,53 @@ final class CameraViewController: UIViewController {
     // MARK: - 对焦
 
     @objc private func handleTapFocus(_ gesture: UITapGestureRecognizer) {
-        guard let device = captureDevice, device.isFocusPointOfInterestSupported else { return }
         let point = gesture.location(in: previewContainer)
+        focus(at: point)
+    }
+
+    private func focus(at point: CGPoint) {
+        guard let device = captureDevice, device.isFocusPointOfInterestSupported else { return }
         showFocusRing(at: point)
 
         let devicePoint = previewLayer?.captureDevicePointConverted(fromLayerPoint: point)
             ?? CGPoint(x: 0.5, y: 0.5)
+        let targetDeviceID = device.uniqueID
+        focusResetWorkItem?.cancel()
         do {
             try device.lockForConfiguration()
             device.focusPointOfInterest = devicePoint
-            device.focusMode = .autoFocus
-            if device.isExposurePointOfInterestSupported {
+            if device.isFocusModeSupported(.autoFocus) {
+                device.focusMode = .autoFocus
+            }
+            if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(.autoExpose) {
                 device.exposurePointOfInterest = devicePoint
                 device.exposureMode = .autoExpose
             }
             device.unlockForConfiguration()
         } catch {
             // 对焦失败不影响拍摄
+            return
         }
+
+        // 单次对焦完成后切回连续自动对焦，避免相机一直锁在刚才的焦点。
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.captureDevice?.uniqueID == targetDeviceID else { return }
+            do {
+                try device.lockForConfiguration()
+                if device.isFocusModeSupported(.continuousAutoFocus) {
+                    device.focusMode = .continuousAutoFocus
+                }
+                if device.isExposureModeSupported(.continuousAutoExposure) {
+                    device.exposureMode = .continuousAutoExposure
+                }
+                device.unlockForConfiguration()
+            } catch {
+                // 恢复持续对焦失败时保留当前对焦结果。
+            }
+            self.focusResetWorkItem = nil
+        }
+        focusResetWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
     private func showFocusRing(at point: CGPoint) {

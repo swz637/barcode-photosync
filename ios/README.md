@@ -10,6 +10,8 @@ Swift + UIKit，iOS 16.0+，无第三方依赖，全部使用系统原生框架�
 - 底部 Tab 为「扫码 / 拍照 / 传输 / 设置」。上一版的相册监听、自动补传与后台补查均已移除。
 - 拍照页采用固定的 **4:3 画幅**：竖向取景框为 3:4，成片会以中心裁剪归一为 4:3，不会出现预览与成片比例不一致。取景框带三分构图线，点击可对焦。
 - 拍照页可手动切换**超广角 0.5× / 广角 1× / 长焦 / 前置**。设备没有的镜头不会出现。
+- 后置拍照优先使用 `builtInTripleCamera` / `builtInDualWideCamera` 虚拟多摄，在同一个 input 内切换 zoom factor；并开启系统自动主摄切换（`setPrimaryConstituentDeviceSwitchingBehavior(.auto, ...)`），近距离时由系统自动回退超广角，实现类似系统相机的**自动微距**。没有虚拟多摄的旧设备回退到实体镜头。
+- 拍照默认启用**连续自动对焦和连续自动曝光**；点击对焦后先执行单次对焦/曝光，0.8 秒后再恢复连续模式，避免对焦锁死在上一个焦点。对焦范围限制保持 `.none`，让近/远距离都能搜索。
 - 闪光灯按钮循环切换 **自动 → 开启 → 关闭**；使用 `AVCapturePhotoSettings.flashMode` 生效。前置镜头或无闪光灯时按钮会禁用。
 - 拍照页副标题右侧和「设置 → 相机」都有**分组拍照开关**，默认关闭；标题右侧显示「不分组」或当前组与张数。
 
@@ -73,8 +75,8 @@ open BarcodePhotoSync.xcodeproj
 | `Scan/ScanViewController.swift` | 后置超广角优先的实时扫码、渐变扫描框、手电筒、相册识别 |
 | `Scan/ScanHistoryStore.swift` | 扫码历史（最多 20 条，去重前移） |
 | `Scan/ScanHistoryViewController.swift` | 历史列表、点击复制、清空 |
-| `Camera/CameraViewController.swift` | 4:3 取景、镜头切换、闪光灯、对焦、相册多选入口、分组开关 |
-| `Camera/CameraLens.swift` | 可选镜头列表（0.5× 超广角 / 1× 广角 / 长焦 / 前置） |
+| `Camera/CameraViewController.swift` | 4:3 取景、镜头切换、闪光灯、连续对焦/点击对焦、自动微距、相册多选入口、分组开关 |
+| `Camera/CameraLens.swift` | 虚拟多摄的 0.5× 超广角 / 1× 广角 / 长焦选项、前置镜头与旧设备实体回退 |
 | `Camera/CaptureGroupStore.swift` | 当前组编号、组文件夹名与持久化 |
 | `Camera/PhotoPreviewViewController.swift` | 照片缩放预览、视频 AVPlayer 播放、删除 |
 | `Library/PhotoLibraryImporter.swift` | PHPicker 资源读取、图片压缩、视频缩略图与组任务构造 |
@@ -136,5 +138,6 @@ Mac 端收到 `groupFolder` 时按 **`YYYYMMDD_NN`** 自动分配短目录（例
 
 - 拍照取景固定 4:3（竖屏 3:4）；成片会按 4:3 中心归一，不提供 16:9 等其他画幅。
 - 前置镜头一般没有闪光灯，此时闪光灯按钮会禁用并使用无闪光拍摄；后置镜头开启闪光灯时是否实际闪光由系统结合设备温度等条件判断。
+- 自动微距由系统的虚拟多摄自动切镜完成，是否切换以及切换时机由场景、对焦距离、曝光和系统策略决定；App 只负责启用系统的自动切换。
 - App 进入后台约 30 秒后会被系统挂起，未完成的续传在回到前台时自动继续；需要更可靠的后台上传，需要改为后台 `URLSession`（当前版本仍使用普通上传会话）。
 - 分组开启时，相册多选加入当前组，不会自动开始新组；仍由「开始新组」统一提交上传。分组关闭时多选内容直接作为普通任务逐张上传。
