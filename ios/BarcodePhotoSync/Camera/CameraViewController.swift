@@ -14,12 +14,17 @@ final class CameraViewController: UIViewController {
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var videoInput: AVCaptureDeviceInput?
     private var captureDevice: AVCaptureDevice?
+    private var rotationCoordinatorObject: AnyObject?
     private var lensOptions: [CameraLens.LensOption] = []
     private var currentLensIndex = 0
     private var isSessionConfigured = false
     private var isSessionStarted = false
     private var isCapturing = false
     private var focusResetWorkItem: DispatchWorkItem?
+    private let landscapeControlGuide = UILayoutGuide()
+    private var portraitLayoutConstraints: [NSLayoutConstraint] = []
+    private var landscapeLayoutConstraints: [NSLayoutConstraint] = []
+    private var appliedLandscapeLayout = false
 
     // MARK: - 拍照状态
 
@@ -273,6 +278,7 @@ final class CameraViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: animated)
+        applyOrientationLayout(view.bounds.width > view.bounds.height)
         CaptureGroupWorkflow.reconcileIfGroupingDisabled()
         refreshControls()
         if isSessionConfigured {
@@ -284,13 +290,52 @@ final class CameraViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        tabBarController?.tabBar.isHidden = false
         stopSession()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        let landscape = view.bounds.width > view.bounds.height
+        if appliedLandscapeLayout != landscape {
+            applyOrientationLayout(landscape)
+        }
         previewLayer?.frame = previewContainer.bounds
         updateCaptureConnections()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        applyOrientationLayout(size.width > size.height)
+        coordinator.animate(alongsideTransition: { [weak self] _ in
+            self?.view.layoutIfNeeded()
+        }, completion: { [weak self] _ in
+            guard let self else { return }
+            self.previewLayer?.frame = self.previewContainer.bounds
+            self.updateCaptureConnections()
+        })
+    }
+
+    override var prefersStatusBarHidden: Bool {
+        appliedLandscapeLayout
+    }
+
+    /// 横屏时收起大标题和底部 Tab，把右侧做成相机控制列；竖屏恢复原来的布局。
+    private func applyOrientationLayout(_ landscape: Bool) {
+        titleLabel.isHidden = landscape
+        subtitleLabel.isHidden = landscape
+        if appliedLandscapeLayout != landscape {
+            appliedLandscapeLayout = landscape
+            if landscape {
+                NSLayoutConstraint.deactivate(portraitLayoutConstraints)
+                NSLayoutConstraint.activate(landscapeLayoutConstraints)
+            } else {
+                NSLayoutConstraint.deactivate(landscapeLayoutConstraints)
+                NSLayoutConstraint.activate(portraitLayoutConstraints)
+            }
+            setNeedsStatusBarAppearanceUpdate()
+        }
+        tabBarController?.tabBar.isHidden = landscape
     }
 
     @objc private func appDidBecomeActive() {
@@ -323,16 +368,42 @@ final class CameraViewController: UIViewController {
         [gridView, lensBadge, albumButton, unavailableLabel].forEach {
             previewContainer.addSubview($0)
         }
+        view.addLayoutGuide(landscapeControlGuide)
 
         let preferredWidth = previewContainer.widthAnchor.constraint(equalToConstant: 390)
         preferredWidth.priority = UILayoutPriority(750)
         let minimumWidth = previewContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: 180)
         minimumWidth.priority = UILayoutPriority(500)
 
-        NSLayoutConstraint.activate([
+        let commonConstraints: [NSLayoutConstraint] = [
+            gridView.topAnchor.constraint(equalTo: previewContainer.topAnchor),
+            gridView.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor),
+            gridView.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor),
+            gridView.bottomAnchor.constraint(equalTo: previewContainer.bottomAnchor),
+
+            lensBadge.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor, constant: 12),
+            lensBadge.topAnchor.constraint(equalTo: previewContainer.topAnchor, constant: 12),
+
+            albumButton.topAnchor.constraint(equalTo: previewContainer.topAnchor, constant: 11),
+            albumButton.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor, constant: -12),
+
+            unavailableLabel.centerXAnchor.constraint(equalTo: previewContainer.centerXAnchor),
+            unavailableLabel.centerYAnchor.constraint(equalTo: previewContainer.centerYAnchor),
+            unavailableLabel.leadingAnchor.constraint(greaterThanOrEqualTo: previewContainer.leadingAnchor, constant: 24),
+            unavailableLabel.trailingAnchor.constraint(lessThanOrEqualTo: previewContainer.trailingAnchor, constant: -24),
+
+            lensControl.heightAnchor.constraint(equalToConstant: 38),
+            shutterButton.widthAnchor.constraint(equalToConstant: 84),
+            shutterButton.heightAnchor.constraint(equalToConstant: 84),
+            shutterRing.centerXAnchor.constraint(equalTo: shutterButton.centerXAnchor),
+            shutterRing.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
+            shutterRing.widthAnchor.constraint(equalToConstant: 98),
+            shutterRing.heightAnchor.constraint(equalToConstant: 98)
+        ]
+
+        portraitLayoutConstraints = [
             preferredWidth,
             minimumWidth,
-
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 22),
             titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
 
@@ -355,36 +426,12 @@ final class CameraViewController: UIViewController {
             previewContainer.heightAnchor.constraint(equalTo: previewContainer.widthAnchor, multiplier: 4.0 / 3.0),
             previewContainer.bottomAnchor.constraint(lessThanOrEqualTo: lensControl.topAnchor, constant: -10),
 
-            gridView.topAnchor.constraint(equalTo: previewContainer.topAnchor),
-            gridView.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor),
-            gridView.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor),
-            gridView.bottomAnchor.constraint(equalTo: previewContainer.bottomAnchor),
-
-            lensBadge.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor, constant: 12),
-            lensBadge.topAnchor.constraint(equalTo: previewContainer.topAnchor, constant: 12),
-
-            albumButton.topAnchor.constraint(equalTo: previewContainer.topAnchor, constant: 11),
-            albumButton.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor, constant: -12),
-
-            unavailableLabel.centerXAnchor.constraint(equalTo: previewContainer.centerXAnchor),
-            unavailableLabel.centerYAnchor.constraint(equalTo: previewContainer.centerYAnchor),
-            unavailableLabel.leadingAnchor.constraint(greaterThanOrEqualTo: previewContainer.leadingAnchor, constant: 24),
-            unavailableLabel.trailingAnchor.constraint(lessThanOrEqualTo: previewContainer.trailingAnchor, constant: -24),
-
             lensControl.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             lensControl.widthAnchor.constraint(equalTo: previewContainer.widthAnchor),
-            lensControl.heightAnchor.constraint(equalToConstant: 38),
             lensControl.bottomAnchor.constraint(equalTo: shutterButton.topAnchor, constant: -18),
 
             shutterButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             shutterButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
-            shutterButton.widthAnchor.constraint(equalToConstant: 84),
-            shutterButton.heightAnchor.constraint(equalToConstant: 84),
-
-            shutterRing.centerXAnchor.constraint(equalTo: shutterButton.centerXAnchor),
-            shutterRing.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
-            shutterRing.widthAnchor.constraint(equalToConstant: 98),
-            shutterRing.heightAnchor.constraint(equalToConstant: 98),
 
             flashButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             flashButton.trailingAnchor.constraint(equalTo: shutterButton.leadingAnchor, constant: -12),
@@ -395,7 +442,59 @@ final class CameraViewController: UIViewController {
             startGroupButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
             startGroupButton.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
             startGroupButton.heightAnchor.constraint(equalToConstant: 44)
-        ])
+        ]
+
+        let landscapeHeightFill = previewContainer.heightAnchor.constraint(
+            equalTo: view.safeAreaLayoutGuide.heightAnchor,
+            constant: -16
+        )
+        landscapeHeightFill.priority = UILayoutPriority(750)
+
+        landscapeLayoutConstraints = [
+            landscapeHeightFill,
+
+            previewContainer.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
+            previewContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            previewContainer.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
+            previewContainer.widthAnchor.constraint(equalTo: previewContainer.heightAnchor, multiplier: 4.0 / 3.0),
+            previewContainer.trailingAnchor.constraint(
+                lessThanOrEqualTo: landscapeControlGuide.leadingAnchor,
+                constant: -10
+            ),
+
+            landscapeControlGuide.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+            landscapeControlGuide.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
+            landscapeControlGuide.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -4),
+            landscapeControlGuide.widthAnchor.constraint(equalToConstant: 228),
+
+            groupBadge.leadingAnchor.constraint(equalTo: landscapeControlGuide.leadingAnchor),
+            groupBadge.topAnchor.constraint(equalTo: landscapeControlGuide.topAnchor),
+            groupBadge.trailingAnchor.constraint(lessThanOrEqualTo: groupingLabel.leadingAnchor, constant: -8),
+            groupingSwitch.trailingAnchor.constraint(equalTo: landscapeControlGuide.trailingAnchor),
+            groupingSwitch.centerYAnchor.constraint(equalTo: groupBadge.centerYAnchor),
+            groupingLabel.trailingAnchor.constraint(equalTo: groupingSwitch.leadingAnchor, constant: -2),
+            groupingLabel.centerYAnchor.constraint(equalTo: groupBadge.centerYAnchor),
+
+            flashButton.leadingAnchor.constraint(equalTo: landscapeControlGuide.leadingAnchor),
+            flashButton.trailingAnchor.constraint(equalTo: landscapeControlGuide.trailingAnchor),
+            flashButton.topAnchor.constraint(equalTo: groupBadge.bottomAnchor, constant: 14),
+            flashButton.heightAnchor.constraint(equalToConstant: 44),
+
+            startGroupButton.leadingAnchor.constraint(equalTo: landscapeControlGuide.leadingAnchor),
+            startGroupButton.trailingAnchor.constraint(equalTo: landscapeControlGuide.trailingAnchor),
+            startGroupButton.topAnchor.constraint(equalTo: flashButton.bottomAnchor, constant: 10),
+            startGroupButton.heightAnchor.constraint(equalToConstant: 44),
+
+            lensControl.leadingAnchor.constraint(equalTo: landscapeControlGuide.leadingAnchor),
+            lensControl.trailingAnchor.constraint(equalTo: landscapeControlGuide.trailingAnchor),
+            lensControl.bottomAnchor.constraint(equalTo: shutterButton.topAnchor, constant: -14),
+
+            shutterButton.centerXAnchor.constraint(equalTo: landscapeControlGuide.centerXAnchor),
+            shutterButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10)
+        ]
+
+        NSLayoutConstraint.activate(commonConstraints)
+        NSLayoutConstraint.activate(portraitLayoutConstraints)
 
         lensControl.addTarget(self, action: #selector(lensChanged(_:)), for: .valueChanged)
     }
@@ -500,6 +599,7 @@ final class CameraViewController: UIViewController {
         layer.frame = previewContainer.bounds
         previewContainer.layer.insertSublayer(layer, at: 0)
         previewLayer = layer
+        updateRotationCoordinator()
 
         lensControl.removeAllSegments()
         for (index, option) in options.enumerated() {
@@ -534,24 +634,80 @@ final class CameraViewController: UIViewController {
 
     private func updateCaptureConnections() {
         guard let previewLayer else { return }
+        let interfaceOrientation = view.window?.windowScene?.interfaceOrientation ?? .portrait
+
         if #available(iOS 17.0, *) {
-            let angle: CGFloat = 90
+            let angles = captureRotationAngles(for: interfaceOrientation)
             if let connection = previewLayer.connection,
-               connection.isVideoRotationAngleSupported(angle) {
-                connection.videoRotationAngle = angle
+               connection.isVideoRotationAngleSupported(angles.preview) {
+                connection.videoRotationAngle = angles.preview
             }
             if let connection = photoOutput.connection(with: .video),
-               connection.isVideoRotationAngleSupported(angle) {
-                connection.videoRotationAngle = angle
+               connection.isVideoRotationAngleSupported(angles.capture) {
+                connection.videoRotationAngle = angles.capture
             }
         } else {
+            let videoOrientation = captureVideoOrientation(for: interfaceOrientation)
             if let connection = previewLayer.connection, connection.isVideoOrientationSupported {
-                connection.videoOrientation = .portrait
+                connection.videoOrientation = videoOrientation
             }
             if let connection = photoOutput.connection(with: .video),
                connection.isVideoOrientationSupported {
-                connection.videoOrientation = .portrait
+                connection.videoOrientation = videoOrientation
             }
+        }
+    }
+
+    private func updateRotationCoordinator() {
+        if #available(iOS 17.0, *) {
+            guard let device = captureDevice, let previewLayer else {
+                rotationCoordinatorObject = nil
+                return
+            }
+            rotationCoordinatorObject = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
+        }
+    }
+
+    /// 横屏优先使用系统的 RotationCoordinator，自动兼容前后摄像头与不同设备方向。
+    /// 竖屏始终返回 90°，避免旋转锁定开启时预览仍跟随重力转动。
+    private func captureRotationAngles(for orientation: UIInterfaceOrientation) -> (preview: CGFloat, capture: CGFloat) {
+        if #available(iOS 17.0, *), orientation.isLandscape,
+           let rotationCoordinator = rotationCoordinatorObject as? AVCaptureDevice.RotationCoordinator {
+            return (rotationCoordinator.videoRotationAngleForHorizonLevelPreview,
+                    rotationCoordinator.videoRotationAngleForHorizonLevelCapture)
+        }
+
+        let front = captureDevice?.position == .front
+        switch orientation {
+        case .portrait:
+            return (90, 90)
+        case .portraitUpsideDown:
+            return (270, 270)
+        case .unknown:
+            return (90, 90)
+        case .landscapeLeft:
+            return front ? (0, 0) : (180, 180)
+        case .landscapeRight:
+            return front ? (180, 180) : (0, 0)
+        @unknown default:
+            return (90, 90)
+        }
+    }
+
+    private func captureVideoOrientation(for orientation: UIInterfaceOrientation) -> AVCaptureVideoOrientation {
+        switch orientation {
+        case .portrait:
+            return .portrait
+        case .portraitUpsideDown:
+            return .portraitUpsideDown
+        case .unknown:
+            return .portrait
+        case .landscapeLeft:
+            return .landscapeRight
+        case .landscapeRight:
+            return .landscapeLeft
+        @unknown default:
+            return .portrait
         }
     }
 
@@ -688,6 +844,7 @@ final class CameraViewController: UIViewController {
         if didSwitch {
             videoInput = newInput
             captureDevice = targetOption.device
+            updateRotationCoordinator()
             currentLensIndex = targetIndex
             configureCaptureDevice(for: targetOption)
             updateLensUI()
@@ -899,7 +1056,7 @@ final class CameraViewController: UIViewController {
             data = encoded
         }
 
-        let fileName = FileStorage.newFileName()
+        let fileName = FileStorage.nextCameraPhotoFileName()
         let relativePath: String
         do {
             relativePath = try FileStorage.saveJPEG(data, fileName: fileName)

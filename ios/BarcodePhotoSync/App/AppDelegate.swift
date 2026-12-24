@@ -24,6 +24,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
     }
 
+    /// 只有拍照 Tab 随系统自动旋转允许横屏，其余页面固定竖屏。
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        (window?.rootViewController as? MainTabBarController)?.supportedInterfaceOrientations ?? .portrait
+    }
+
     private func configureAppearance() {
         let tabAppearance = UITabBarAppearance()
         tabAppearance.configureWithTransparentBackground()

@@ -19,6 +19,8 @@ final class ScanViewController: UIViewController {
     private var isCaptured = false
     private var isTorchOn = false
     private var isSessionConfigured = false
+    private var lastROIBounds = CGRect.zero
+    private var lastAppliedROI = CGRect.zero
 
     // MARK: - UI
 
@@ -323,50 +325,81 @@ final class ScanViewController: UIViewController {
 
     private func configureSessionIfNeeded() {
         guard !isSessionConfigured else { return }
+        // 相机设备的创建与会话配置较耗时，放到后台串行队列，避免首帧卡顿主线程。
+        sessionQueue.async { [weak self] in
+            self?.performSessionConfiguration()
+        }
+    }
 
+    /// 只在 sessionQueue 上执行，切勿在主线程直接调用。
+    private func performSessionConfiguration() {
+        guard !isSessionConfigured else { return }
         // 始终优先选用后置超广角；仅无超广角硬件的旧设备回退到广角。
         guard let device = CameraLens.preferredBackDevice(),
-              let input = try? AVCaptureDeviceInput(device: device),
-              captureSession.canAddInput(input) else {
-            resultLabel.text = "当前设备不支持相机"
+              let input = try? AVCaptureDeviceInput(device: device) else {
+            DispatchQueue.main.async { [weak self] in
+                self?.resultLabel.text = "当前设备不支持相机"
+            }
             return
         }
 
-        captureSession.beginConfiguration()
-        captureSession.sessionPreset = .high
-        captureSession.addInput(input)
-
-        guard captureSession.canAddOutput(metadataOutput) else {
-            captureSession.commitConfiguration()
-            resultLabel.text = "无法启用扫码识别"
+        let session = captureSession
+        session.beginConfiguration()
+        session.sessionPreset = .high
+        guard session.canAddInput(input) else {
+            session.commitConfiguration()
+            DispatchQueue.main.async { [weak self] in
+                self?.resultLabel.text = "无法启用相机"
+            }
             return
         }
-        captureSession.addOutput(metadataOutput)
+        session.addInput(input)
+
+        guard session.canAddOutput(metadataOutput) else {
+            session.commitConfiguration()
+            DispatchQueue.main.async { [weak self] in
+                self?.resultLabel.text = "无法启用扫码识别"
+            }
+            return
+        }
+        session.addOutput(metadataOutput)
         metadataOutput.setMetadataObjectsDelegate(self, queue: .main)
         metadataOutput.metadataObjectTypes = Constants.supportedMetadataTypes
-        captureSession.commitConfiguration()
+        session.commitConfiguration()
 
         captureDevice = device
         isSessionConfigured = true
 
         let ultraWide = CameraLens.isUltraWide(device)
-        lensBadgeLabel.text = CameraLens.lensTitle(for: device)
-        subtitleLabel.text = ultraWide
-            ? "超广角实时识别 · 对准条码自动捕获"
-            : "广角实时识别 · 当前设备没有超广角"
+        let title = CameraLens.lensTitle(for: device)
+        let hasTorch = device.hasTorch
 
-        torchButton.isEnabled = device.hasTorch
-        torchButton.alpha = device.hasTorch ? 1 : 0.35
-
-        updateRectOfInterest()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.lensBadgeLabel.text = title
+            self.subtitleLabel.text = ultraWide
+                ? "超广角实时识别 · 对准条码自动捕获"
+                : "广角实时识别 · 当前设备没有超广角"
+            self.torchButton.isEnabled = hasTorch
+            self.torchButton.alpha = hasTorch ? 1 : 0.35
+            self.updateRectOfInterest()
+            // 配置完成后若页面可见且未捕获，立即启动。
+            if self.view.window != nil, !self.isCaptured {
+                self.startSessionIfNeeded()
+            }
+        }
     }
 
     /// 只有扫描框内才识别。
     private func updateRectOfInterest() {
         guard isSessionConfigured, scanFrameView.bounds.width > 0 else { return }
+        guard scanFrameView.frame != lastROIBounds else { return }
         let rect = previewLayer.metadataOutputRectConverted(fromLayerRect: scanFrameView.frame)
         guard rect.width > 0, rect.height > 0, rect.maxX <= 1.01, rect.maxY <= 1.01 else { return }
+        guard rect != lastAppliedROI else { return }
         metadataOutput.rectOfInterest = rect
+        lastROIBounds = scanFrameView.frame
+        lastAppliedROI = rect
     }
 
     private func startSessionIfNeeded() {

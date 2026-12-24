@@ -142,8 +142,10 @@ final class SettingsViewController: UIViewController {
             openCameraButton
         ]))
 
+        let uploadInfo = makeInfoLabel("相册导入和快捷指令默认直接上传原文件：保留原文件名和原格式，不重新编码。\n开启压缩后才转为 JPEG（文件名扩展名改为 .jpg）。")
         contentStack.addArrangedSubview(makeCard(title: "上传", rows: [
-            makeRow(title: "相册导入时压缩图片（长边 \(Int(Constants.compressMaxDimension))、质量 \(Constants.jpegQuality)）",
+            uploadInfo,
+            makeRow(title: "相册导入 / 快捷指令压缩图片（默认关闭，长边 \(Int(Constants.compressMaxDimension))、质量 \(Constants.jpegQuality)）",
                     control: compressSwitch),
             makeRow(title: "上传成功后删除 App 内本地副本", control: deleteLocalSwitch)
         ]))
@@ -367,5 +369,8 @@ final class SettingsViewController: UIViewController {
 
     @objc private func openCamera() {
         tabBarController?.selectedIndex = 1
+        if #available(iOS 16.0, *) {
+            tabBarController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
     }
 }

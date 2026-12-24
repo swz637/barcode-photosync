@@ -28,12 +28,69 @@ enum FileStorage {
         newFileName(prefix: "IMG", fileExtension: "jpg", date: date)
     }
 
+    // MARK: - 相机序号
+
+    private static let cameraCounterKey = "settings.cameraPhotoFileCounter"
+
+    /// 按 iPhone 原相机规则生成：IMG_0001.jpg，序号每张 +1，到 9999 后回到 0001。
+    /// 计数器持久化，删除照片不会让序号回退。
+    static func nextCameraPhotoFileName() -> String {
+        let defaults = UserDefaults.standard
+        var next = defaults.integer(forKey: cameraCounterKey)
+        if next < 1 || next > 9999 {
+            next = 1
+        }
+
+        let directory = photosURL
+        var attempts = 0
+        var name = ""
+        repeat {
+            name = String(format: "IMG_%04d.jpg", next)
+            next += 1
+            if next > 9999 { next = 1 }
+            attempts += 1
+        } while FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path)
+                && attempts < 10000
+
+        defaults.set(next, forKey: cameraCounterKey)
+        return name
+    }
+
     /// 可按前缀与扩展名生成，例如 VID_yyyyMMdd_HHmmss_SSS.mov
     static func newFileName(prefix: String, fileExtension: String, date: Date = Date()) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd_HHmmss_SSS"
         return "\(prefix)_\(formatter.string(from: date)).\(fileExtension)"
+    }
+
+    /// 使用外部来源提供的原名上传：清理路径分隔符，空名或缺少扩展名时补默认值。
+    static func originalFileName(_ candidate: String?,
+                                 fallbackPrefix: String,
+                                 fallbackExtension: String) -> String {
+        let trimmed = (candidate ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var name = (trimmed as NSString).lastPathComponent
+        for char in ["/", "\\", "\0"] {
+            name = name.replacingOccurrences(of: char, with: "_")
+        }
+        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty || name == "." || name == ".." {
+            return newFileName(prefix: fallbackPrefix, fileExtension: fallbackExtension)
+        }
+        if (name as NSString).pathExtension.isEmpty {
+            name += ".\(fallbackExtension)"
+        }
+        return name
+    }
+
+    /// 压缩为 JPEG 时仅替换不匹配的扩展名，保留原文件名的其余部分。
+    static func fileNameByReplacingExtension(_ fileName: String, with newExtension: String) -> String {
+        let currentExtension = (fileName as NSString).pathExtension.lowercased()
+        if newExtension.lowercased() == "jpg", currentExtension == "jpg" || currentExtension == "jpeg" {
+            return fileName
+        }
+        let base = (fileName as NSString).deletingPathExtension
+        return "\(base.isEmpty ? "IMG" : base).\(newExtension)"
     }
 
     /// 同名文件追加序号，不覆盖

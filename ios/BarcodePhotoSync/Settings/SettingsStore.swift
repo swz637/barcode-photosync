@@ -20,7 +20,7 @@ final class SettingsStore {
     private init() {
         defaults.register(defaults: [
             Key.macPort: Constants.defaultMacPort,
-            Key.compressBeforeUpload: true,
+            Key.compressBeforeUpload: false,
             Key.deleteLocalAfterUpload: false,
             Key.autoCopyBarcode: true,
             Key.captureGroupingEnabled: false
@@ -59,7 +59,7 @@ final class SettingsStore {
 
     // MARK: - 上传
 
-    /// 相册导入 / 快捷指令图片是否压缩；相机成片始终保留原始 JPEG。
+    /// 相册导入 / 快捷指令图片是否压缩；默认关闭并保留原文件，相机成片始终保留原始 JPEG。
     var compressBeforeUpload: Bool {
         get { defaults.bool(forKey: Key.compressBeforeUpload) }
         set { defaults.set(newValue, forKey: Key.compressBeforeUpload) }

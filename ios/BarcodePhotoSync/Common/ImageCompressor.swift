@@ -17,12 +17,12 @@ enum ImageCompressor {
         }
     }
 
-    /// 居中裁成固定的 4:3（竖屏为 3:4）画幅，保证成片比例与取景框一致。
+    /// 居中裁成 4:3：横屏为 4:3，竖屏为 3:4，保证成片比例与取景框一致。
     static func cropToFourThree(_ image: UIImage) -> UIImage {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return image }
-        let targetAspect: CGFloat = 3.0 / 4.0
         let currentAspect = size.width / size.height
+        let targetAspect: CGFloat = currentAspect > 1 ? 4.0 / 3.0 : 3.0 / 4.0
         guard abs(currentAspect - targetAspect) > 0.005 else { return image }
 
         let cropRect: CGRect

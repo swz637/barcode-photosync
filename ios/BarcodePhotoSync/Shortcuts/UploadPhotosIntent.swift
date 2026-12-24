@@ -31,7 +31,7 @@ struct UploadPhotosIntent: AppIntent {
     @Parameter(title: "照片", description: "要上传的照片，可多选")
     var photos: [IntentFile]
 
-    @Parameter(title: "压缩后再上传", default: true)
+    @Parameter(title: "压缩后再上传", description: "默认关闭，保留原文件与原文件名；开启后转成 JPEG", default: false)
     var compress: Bool?
 
     init() {}
@@ -90,12 +90,29 @@ struct UploadPhotosIntent: AppIntent {
 
         for file in files {
             guard let data = Self.readData(from: file),
-                  let image = UIImage(data: data),
-                  let jpeg = ImageCompressor.encodeJPEG(image, compress: compress) else {
+                  let image = UIImage(data: data) else {
                 continue
             }
-            let fileName = FileStorage.newFileName()
-            guard let relativePath = try? FileStorage.saveJPEG(jpeg, fileName: fileName) else {
+
+            let fallbackExtension = (file.fileURL?.pathExtension).flatMap {
+                $0.isEmpty ? nil : $0
+            } ?? file.type?.preferredFilenameExtension ?? "jpg"
+            let originalName = FileStorage.originalFileName(file.filename,
+                                                             fallbackPrefix: "IMG",
+                                                             fallbackExtension: fallbackExtension)
+            let uploadData: Data
+            let uploadName: String
+            if compress {
+                guard let jpeg = ImageCompressor.encodeJPEG(image, compress: true) else { continue }
+                uploadData = jpeg
+                uploadName = FileStorage.fileNameByReplacingExtension(originalName, with: "jpg")
+            } else {
+                // 默认直接使用快捷指令传入的原文件，原文件名、原格式上传。
+                uploadData = data
+                uploadName = originalName
+            }
+
+            guard let relativePath = try? FileStorage.saveFile(data: uploadData, fileName: uploadName) else {
                 continue
             }
             let actualName = (relativePath as NSString).lastPathComponent
@@ -103,10 +120,10 @@ struct UploadPhotosIntent: AppIntent {
             let fileURL = FileStorage.absoluteURL(for: relativePath)
 
             let task = PhotoTask(id: UUID().uuidString,
-                                 fileName: actualName,
+                                 fileName: uploadName,
                                  localPath: relativePath,
                                  thumbnailPath: thumbnailPath,
-                                 fileSize: jpeg.count,
+                                 fileSize: uploadData.count,
                                  createTime: Date(),
                                  captureTime: Date(),
                                  source: .shortcut,

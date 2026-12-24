@@ -10,6 +10,7 @@ final class MainTabBarController: UITabBarController {
         tabBar.tintColor = AMTheme.accentBright
         tabBar.unselectedItemTintColor = AMTheme.textSecondary
         tabBar.backgroundColor = .clear
+        delegate = self
 
         viewControllers = [
             wrap(ScanViewController(), title: "扫码", image: "barcode.viewfinder"),
@@ -25,6 +26,11 @@ final class MainTabBarController: UITabBarController {
                                                name: PhotoQueueStore.didChangeNotification,
                                                object: nil)
         updateTransferBadge()
+    }
+
+    /// 拍照页跟随系统自动旋转；其他 Tab 固定竖屏。
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        selectedIndex == 1 ? .allButUpsideDown : .portrait
     }
 
     private func wrap(_ controller: UIViewController, title: String, image: String) -> UINavigationController {
@@ -47,5 +53,20 @@ final class MainTabBarController: UITabBarController {
             $0.status == .collecting || $0.status == .waiting || $0.status == .uploading
         }.count
         items[2].badgeValue = pending > 0 ? "\(pending)" : nil
+    }
+}
+
+extension MainTabBarController: UITabBarControllerDelegate {
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
+
+        // 从横屏拍照页离开时立即恢复竖屏。
+        guard selectedIndex != 1,
+              let windowScene = view.window?.windowScene,
+              windowScene.interfaceOrientation.isLandscape else { return }
+        windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
     }
 }
