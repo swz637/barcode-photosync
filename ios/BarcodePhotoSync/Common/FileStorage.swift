@@ -1,4 +1,5 @@
 import UIKit
+import ImageIO
 
 /// 沙盒文件管理：照片原图、缩略图、路径换算与删除
 enum FileStorage {
@@ -148,6 +149,28 @@ enum FileStorage {
         } catch {
             return nil
         }
+    }
+
+    /// 直接用 ImageIO 从 JPEG 数据下采样生成缩略图，避免先解码整张高像素原图位图。
+    static func saveThumbnail(jpegData: Data, fileName: String) -> String? {
+        guard let source = CGImageSourceCreateWithData(
+            jpegData as CFData,
+            [kCGImageSourceShouldCache: false] as CFDictionary
+        ) else {
+            return nil
+        }
+        // 取目标尺寸的 2 倍做解码上限，后续居中裁成方形时无需放大，也只需处理很小的图。
+        let maxPixelSize = max(Constants.thumbnailSize.width, Constants.thumbnailSize.height) * 2
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return saveThumbnail(from: UIImage(cgImage: cgImage), fileName: fileName)
     }
 
     /// 等比填充裁切生成缩略图

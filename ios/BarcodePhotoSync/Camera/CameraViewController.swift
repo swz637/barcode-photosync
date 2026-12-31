@@ -19,8 +19,44 @@ final class CameraViewController: UIViewController {
     private var currentLensIndex = 0
     private var isSessionConfigured = false
     private var isSessionStarted = false
-    private var isCapturing = false
     private var focusResetWorkItem: DispatchWorkItem?
+
+    /// 主线程：已提交给 AVFoundation、尚未收到 didFinishCaptureFor 的请求 ID。
+    private var inFlightCaptureIDs = Set<Int64>()
+    /// 主线程：从按下快门到成功写入队列（或确认失败）的任务 ID。
+    /// 用它锁定切镜头/闪光/分组按钮；快门本身只跟随系统管线的 captureReadiness，不等落盘。
+    private var pendingSaveIDs = Set<Int64>()
+    private var lastFlashUIState: (available: Bool, setting: FlashSetting, enabled: Bool)?
+    private var readinessObserverObject: AnyObject?
+    private let maxInFlightCaptures = 8
+
+    /// 按下快门时快照下来的归属信息：即使照片还在后台处理/写盘，也只会进入按下快门时的那一组。
+    private struct CaptureContext {
+        let uniqueID: Int64
+        let groupFolder: String?
+        let uploadImmediately: Bool
+        let captureTime: Date
+    }
+
+    private enum CaptureSaveError: Error {
+        case decodeFailed
+        case encodeFailed
+        case writeFailed
+        case queueFull
+
+        var message: String {
+            switch self {
+            case .decodeFailed, .encodeFailed: return "照片处理失败，请重试"
+            case .writeFailed: return "照片保存失败"
+            case .queueFull: return "待传队列已满（\(Constants.queueLimit) 条），请先清理"
+            }
+        }
+    }
+
+    private let contextLock = NSLock()
+    private var contextByID: [Int64: CaptureContext] = [:]
+    private var contextOrder: [Int64] = []
+    private let photoSaveQueue = DispatchQueue(label: "camera.photo.save", qos: .userInitiated)
     private let landscapeControlGuide = UILayoutGuide()
     private var portraitLayoutConstraints: [NSLayoutConstraint] = []
     private var landscapeLayoutConstraints: [NSLayoutConstraint] = []
@@ -582,7 +618,7 @@ final class CameraViewController: UIViewController {
         }
         captureSession.addInput(input)
         captureSession.addOutput(photoOutput)
-        photoOutput.maxPhotoQualityPrioritization = .quality
+        configurePhotoOutputSpeedFeatures()
         captureSession.commitConfiguration()
 
         videoInput = input
@@ -609,6 +645,11 @@ final class CameraViewController: UIViewController {
         updateLensUI()
         updateCaptureConnections()
         updateFlashUI()
+        if #available(iOS 17.0, *) {
+            readinessObserverObject = PhotoOutputReadinessObserver(photoOutput: photoOutput) { [weak self] in
+                self?.refreshControls()
+            }
+        }
         refreshControls()
     }
 
@@ -620,16 +661,62 @@ final class CameraViewController: UIViewController {
             if !self.captureSession.isRunning {
                 self.captureSession.startRunning()
             }
+            // 会话跑起来后 Supported 状态才最准确，确认一次连拍开关没有被重置。
+            self.refreshPhotoOutputSpeedFeatures()
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshControls()
+            }
         }
+        refreshControls()
     }
 
     private func stopSession() {
         guard isSessionStarted else { return }
         isSessionStarted = false
+        refreshControls()
         sessionQueue.async { [weak self] in
             guard let self, self.captureSession.isRunning else { return }
             self.captureSession.stopRunning()
         }
+    }
+
+    /// 设置连拍友好的拍照管线：保留相机直出原始 JPEG（不缩放、不重编码），
+    /// 但把拍摄质量优先级从会做多帧合成的 .quality 调为 .balanced，
+    /// 并在 iOS 17+ 开启零快门延迟、Responsive Capture 与快速拍摄优先。
+    /// 需在 beginConfiguration / commitConfiguration 之间（或会话启动前）调用。
+    private func configurePhotoOutputSpeedFeatures() {
+        photoOutput.maxPhotoQualityPrioritization = .balanced
+        guard #available(iOS 17.0, *) else { return }
+
+        // Responsive Capture 依赖 Zero Shutter Lag，必须按这个顺序开启。
+        if photoOutput.isZeroShutterLagSupported, !photoOutput.isZeroShutterLagEnabled {
+            photoOutput.isZeroShutterLagEnabled = true
+        }
+        if photoOutput.isResponsiveCaptureSupported, !photoOutput.isResponsiveCaptureEnabled {
+            photoOutput.isResponsiveCaptureEnabled = true
+        }
+        if photoOutput.isFastCapturePrioritizationSupported, !photoOutput.isFastCapturePrioritizationEnabled {
+            photoOutput.isFastCapturePrioritizationEnabled = true
+        }
+    }
+
+    private func needsPhotoOutputSpeedFeatureUpdate() -> Bool {
+        if photoOutput.maxPhotoQualityPrioritization != .balanced { return true }
+        if #available(iOS 17.0, *) {
+            if photoOutput.isZeroShutterLagSupported, !photoOutput.isZeroShutterLagEnabled { return true }
+            if photoOutput.isResponsiveCaptureSupported, !photoOutput.isResponsiveCaptureEnabled { return true }
+            if photoOutput.isFastCapturePrioritizationSupported, !photoOutput.isFastCapturePrioritizationEnabled { return true }
+        }
+        return false
+    }
+
+    /// 在 sessionQueue 上调用。切镜头或变焦跨过物理镜头切换点后，Supported 可能变化，
+    /// 被系统重置为 NO 的开关在这里补开；仅在确实需要改值时才提交配置，避免多余重建管线。
+    private func refreshPhotoOutputSpeedFeatures() {
+        guard needsPhotoOutputSpeedFeatureUpdate() else { return }
+        captureSession.beginConfiguration()
+        configurePhotoOutputSpeedFeatures()
+        captureSession.commitConfiguration()
     }
 
     private func updateCaptureConnections() {
@@ -770,8 +857,19 @@ final class CameraViewController: UIViewController {
     }
 
     private func updateFlashUI() {
+        let available = flashAvailable
+        let enabled = flashButton.isEnabled
+        let state = (available: available, setting: flashSetting, enabled: enabled)
+        if let last = lastFlashUIState,
+           last.available == state.available,
+           last.setting == state.setting,
+           last.enabled == state.enabled {
+            return
+        }
+        lastFlashUIState = state
+
         guard var configuration = flashButton.configuration else { return }
-        if !flashAvailable {
+        if !available {
             configuration.title = "闪光 不可用"
             configuration.image = AMButton.image("bolt.slash.fill", pointSize: 15)
             configuration.baseForegroundColor = AMTheme.textTertiary
@@ -813,6 +911,9 @@ final class CameraViewController: UIViewController {
             }
             currentLensIndex = targetIndex
             updateLensUI()
+            sessionQueue.async { [weak self] in
+                self?.refreshPhotoOutputSpeedFeatures()
+            }
             updateFlashUI()
             refreshControls()
             UISelectionFeedbackGenerator().selectionChanged()
@@ -839,6 +940,10 @@ final class CameraViewController: UIViewController {
                 captureSession.addInput(oldInput)
             }
             captureSession.commitConfiguration()
+            if didSwitch {
+                // input 提交后 Supported 才按新镜头重新计算，补开被重置的连拍开关。
+                self.refreshPhotoOutputSpeedFeatures()
+            }
         }
 
         if didSwitch {
@@ -884,20 +989,49 @@ final class CameraViewController: UIViewController {
         }
         startGroupButton.isHidden = !groupingEnabled
 
-        let idle = isSessionConfigured && !isCapturing && !isImportingPhotos
-        groupingSwitch.isEnabled = !isCapturing && !isImportingPhotos
-        shutterButton.isEnabled = idle
-        shutterButton.alpha = idle ? 1 : 0.55
-        lensControl.isEnabled = idle && lensOptions.count > 1
-        lensControl.alpha = idle ? 1 : 0.6
-        let canFlash = flashAvailable && idle
+        // 还有照片处于「拍摄中 / 写盘入队中」时锁住镜头、闪光、分组和导入，避免参数在途中变化；
+        // 快门不跟着等落盘，只按相机管线的 captureReadiness 判断是否接下一张。
+        let controlsIdle = isSessionConfigured && pendingSaveIDs.isEmpty && !isImportingPhotos
+        groupingSwitch.isEnabled = controlsIdle
+
+        let baseShutterReady = isSessionConfigured && isSessionStarted
+            && !isImportingPhotos && inFlightCaptureIDs.count < maxInFlightCaptures
+        var shutterEnabled = baseShutterReady
+        var shutterDimmed = !baseShutterReady
+
+        if #available(iOS 17.0, *),
+           let observer = readinessObserverObject as? PhotoOutputReadinessObserver {
+            switch observer.readiness {
+            case .ready:
+                break
+            case .notReadyMomentarily:
+                // 极短的过渡状态：按 Apple 建议临时拦截点击，但不闪灰按钮。
+                shutterEnabled = false
+            case .notReadyWaitingForCapture, .notReadyWaitingForProcessing, .sessionNotRunning:
+                shutterEnabled = false
+                shutterDimmed = true
+            @unknown default:
+                shutterEnabled = false
+                shutterDimmed = true
+            }
+        } else {
+            // iOS 16 无 Responsive Capture：等上一张采集完成回调（不等后台写盘）即可再拍。
+            shutterEnabled = baseShutterReady && inFlightCaptureIDs.isEmpty
+            shutterDimmed = !shutterEnabled
+        }
+
+        shutterButton.isEnabled = shutterEnabled
+        shutterButton.alpha = shutterDimmed ? 0.55 : 1.0
+        lensControl.isEnabled = controlsIdle && lensOptions.count > 1
+        lensControl.alpha = controlsIdle ? 1 : 0.6
+        let canFlash = flashAvailable && controlsIdle
         flashButton.isEnabled = canFlash
         flashButton.alpha = canFlash ? 1 : 0.45
-        let canStartGroup = groupingEnabled && currentGroupCount > 0 && idle
+        let canStartGroup = groupingEnabled && currentGroupCount > 0 && controlsIdle
         startGroupButton.isEnabled = canStartGroup
         startGroupButton.alpha = canStartGroup ? 1 : 0.45
-        albumButton.isEnabled = idle
-        albumButton.alpha = idle ? 1 : 0.5
+        albumButton.isEnabled = controlsIdle
+        albumButton.alpha = controlsIdle ? 1 : 0.5
         updateFlashUI()
     }
 
@@ -990,23 +1124,49 @@ final class CameraViewController: UIViewController {
     // MARK: - 拍照
 
     @objc private func capturePhoto() {
-        guard isSessionConfigured, !isCapturing, !isImportingPhotos else { return }
+        guard isSessionConfigured, isSessionStarted, !isImportingPhotos,
+              inFlightCaptureIDs.count < maxInFlightCaptures else { return }
+        if #available(iOS 17.0, *),
+           let observer = readinessObserverObject as? PhotoOutputReadinessObserver,
+           observer.readiness != .ready {
+            return
+        }
 
         if let available = FileStorage.availableDiskSpace(), available < 50 * 1024 * 1024 {
             Toast.show("可用存储空间不足，请先清理", in: view)
             return
         }
 
-        isCapturing = true
-        refreshControls()
-        animateShutter()
-
+        let groupingEnabled = SettingsStore.shared.captureGroupingEnabled
         let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-        settings.photoQualityPrioritization = .quality
+        settings.photoQualityPrioritization = .balanced
         if flashAvailable, photoOutput.supportedFlashModes.contains(flashSetting.captureMode) {
             settings.flashMode = flashSetting.captureMode
         }
+
+        let context = CaptureContext(
+            uniqueID: settings.uniqueID,
+            groupFolder: groupingEnabled ? CaptureGroupStore.shared.currentGroup.folderName : nil,
+            uploadImmediately: !groupingEnabled,
+            captureTime: Date()
+        )
+        contextLock.lock()
+        contextByID[context.uniqueID] = context
+        contextOrder.append(context.uniqueID)
+        contextLock.unlock()
+
+        inFlightCaptureIDs.insert(context.uniqueID)
+        pendingSaveIDs.insert(context.uniqueID)
+        animateShutter()
+
+        // iOS 17+：先同步登记请求以立刻更新 captureReadiness，避免排队的连点产生多余请求。
+        if #available(iOS 17.0, *),
+           let observer = readinessObserverObject as? PhotoOutputReadinessObserver {
+            observer.startTracking(settings)
+        }
+        // 尽早提交给 AVFoundation（Apple 建议快门处理尽早调用），随后的写盘/缩略图/哈希全部在后台完成。
         photoOutput.capturePhoto(with: settings, delegate: self)
+        refreshControls()
     }
 
     private func animateShutter() {
@@ -1020,91 +1180,96 @@ final class CameraViewController: UIViewController {
         })
     }
 
-    private func finishCapture(image: UIImage?,
-                               originalJPEGData: Data? = nil,
-                               message: String?) {
-        isCapturing = false
-        if let image {
-            let normalized = ImageCompressor.cropToFourThree(image)
-            // 正常 4:3 拍摄直接保存相机回传的原始 JPEG 字节，不缩放、不重新编码。
-            let originalData = normalized === image ? originalJPEGData : nil
-            if persist(image: normalized, originalJPEGData: originalData) {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+    // MARK: - 拍摄上下文与后台保存
+
+    /// AVCapturePhoto 不带 resolvedSettings，而 AVFoundation 保证单张处理结果按拍摄顺序交付，
+    /// 因此用串行到达顺序弹出最早未消费的上下文；didFinishCaptureFor 再做兜底清理。
+    private func takeOldestContextForProcessedPhoto() -> CaptureContext? {
+        contextLock.lock()
+        defer { contextLock.unlock() }
+        while !contextOrder.isEmpty {
+            let nextID = contextOrder.removeFirst()
+            if let context = contextByID.removeValue(forKey: nextID) {
+                return context
             }
-        } else if let message {
-            Toast.show(message, in: view)
         }
+        return nil
+    }
+
+    /// 若某请求尚未进入保存流程就结束了（例如出错取消），移除它的上下文并返回，用于回收 pendingSaveIDs。
+    private func takeUnconsumedContext(for uniqueID: Int64) -> CaptureContext? {
+        contextLock.lock()
+        defer { contextLock.unlock() }
+        guard let context = contextByID.removeValue(forKey: uniqueID) else { return nil }
+        contextOrder.removeAll { $0 == uniqueID }
+        return context
+    }
+
+    private func completePendingSave(for uniqueID: Int64) {
+        pendingSaveIDs.remove(uniqueID)
         refreshControls()
     }
 
-    /// 分组开启时生成组内 collecting 任务；关闭时直接生成普通 waiting 任务并上传。
-    @discardableResult
-    private func persist(image: UIImage, originalJPEGData: Data? = nil) -> Bool {
-        let groupingEnabled = SettingsStore.shared.captureGroupingEnabled
-        let groupFolder: String? = groupingEnabled
-            ? CaptureGroupStore.shared.currentGroup.folderName
-            : nil
-        let data: Data
-        if let originalJPEGData {
-            data = originalJPEGData
+    /// 后台串行执行：不依赖 self，保证即使切走页面，已拍下的照片也一定能写完并入队。
+    private static func saveCapturedPhoto(data: Data,
+                                          context: CaptureContext) -> Result<PhotoTask, CaptureSaveError> {
+        guard let image = UIImage(data: data) else { return .failure(.decodeFailed) }
+        let normalized = ImageCompressor.cropToFourThree(image)
+
+        let outputData: Data
+        if normalized === image {
+            // 正常 4:3 直接保存相机原始 JPEG 字节，不缩放、不重编码。
+            outputData = data
         } else {
-            // 只有需要中心裁剪成 4:3 的异常画幅才会走到这里；不缩放并使用最高 JPEG 质量。
-            guard let encoded = ImageCompressor.encodeJPEG(image, compress: false) else {
-                Toast.show("照片编码失败", in: view)
-                return false
+            // 只有异常画幅需要中心裁成 4:3 时才重新编码，使用最高 JPEG 质量且不缩放。
+            guard let encoded = ImageCompressor.encodeJPEG(normalized, compress: false) else {
+                return .failure(.encodeFailed)
             }
-            data = encoded
+            outputData = encoded
         }
 
         let fileName = FileStorage.nextCameraPhotoFileName()
         let relativePath: String
         do {
-            relativePath = try FileStorage.saveJPEG(data, fileName: fileName)
+            relativePath = try FileStorage.saveJPEG(outputData, fileName: fileName)
         } catch {
-            Toast.show("照片保存失败", in: view)
-            return false
+            return .failure(.writeFailed)
         }
 
         let actualName = (relativePath as NSString).lastPathComponent
-        let thumbnailPath = FileStorage.saveThumbnail(from: image, fileName: actualName)
-        let fileURL = FileStorage.absoluteURL(for: relativePath)
-        let now = Date()
+        let thumbnailPath: String? = normalized === image
+            ? FileStorage.saveThumbnail(jpegData: data, fileName: actualName)
+            : FileStorage.saveThumbnail(from: normalized, fileName: actualName)
 
         let task = PhotoTask(id: UUID().uuidString,
                              fileName: actualName,
                              localPath: relativePath,
                              thumbnailPath: thumbnailPath,
-                             fileSize: data.count,
-                             createTime: now,
-                             captureTime: now,
+                             fileSize: outputData.count,
+                             createTime: context.captureTime,
+                             captureTime: context.captureTime,
                              source: .app,
-                             status: groupingEnabled ? .collecting : .waiting,
+                             status: context.groupFolder == nil ? .waiting : .collecting,
                              retryCount: 0,
-                             sha256: UploadService.sha256(of: fileURL) ?? "",
+                             sha256: UploadService.sha256(of: outputData),
                              uploadedTime: nil,
                              localDeleted: false,
                              errorMessage: nil,
                              mediaType: .photo,
                              assetIdentifier: nil,
-                             groupFolder: groupFolder)
+                             groupFolder: context.groupFolder)
 
         guard PhotoQueueStore.shared.add(task) else {
             FileStorage.delete(relativePath: relativePath)
             FileStorage.delete(relativePath: thumbnailPath)
-            Toast.show("待传队列已满（\(Constants.queueLimit) 条），请先清理", in: view)
-            return false
+            return .failure(.queueFull)
         }
-
-        if !groupingEnabled {
-            TransferManager.shared.upload(id: task.id)
-        }
-        refreshControls()
-        return true
+        return .success(task)
     }
 
     @objc private func startNewGroup() {
         guard SettingsStore.shared.captureGroupingEnabled else { return }
-        guard !isCapturing, !isImportingPhotos else { return }
+        guard pendingSaveIDs.isEmpty, !isImportingPhotos else { return }
         let groupStore = CaptureGroupStore.shared
         let previous = groupStore.currentGroup
         let groupTasks = PhotoQueueStore.shared.all().filter {
@@ -1126,7 +1291,7 @@ final class CameraViewController: UIViewController {
     // MARK: - 从相册选择照片/视频，加入当前组
 
     @objc private func pickFromLibrary() {
-        guard !isImportingPhotos, !isCapturing else { return }
+        guard !isImportingPhotos, pendingSaveIDs.isEmpty else { return }
         var configuration = PHPickerConfiguration(photoLibrary: .shared())
         configuration.filter = .any(of: [.images, .videos])
         configuration.selectionLimit = 0
@@ -1220,17 +1385,102 @@ extension CameraViewController: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput,
                      didFinishProcessingPhoto photo: AVCapturePhoto,
                      error: Error?) {
-        guard error == nil,
-              let data = photo.fileDataRepresentation(),
-              let image = UIImage(data: data) else {
+        // AVCapturePhoto 仅在回调期间保证有效，立即取走 JPEG Data，随后交给后台队列写盘。
+        let jpegData = error == nil ? photo.fileDataRepresentation() : nil
+        let context = takeOldestContextForProcessedPhoto()
+        guard let context else { return }
+
+        guard let data = jpegData else {
             DispatchQueue.main.async { [weak self] in
-                self?.finishCapture(image: nil, message: "拍照失败，请重试")
+                guard let self else { return }
+                self.completePendingSave(for: context.uniqueID)
+                if self.view.window != nil {
+                    Toast.show("拍照失败，请重试", in: self.view)
+                }
             }
             return
         }
-        DispatchQueue.main.async { [weak self] in
-            self?.finishCapture(image: image, originalJPEGData: data, message: nil)
+
+        // 先构造弱引用 self 的完成回调，再交给后台保存队列：
+        // 后台写盘本身不依赖 self（即使切走页面也一定写完），外层闭包也不会隐式强持有 self。
+        let onSaveFinished: (Result<PhotoTask, CaptureSaveError>) -> Void = { [weak self] result in
+            DispatchQueue.main.async { [weak self] in
+                self?.completePendingSave(for: context.uniqueID)
+                switch result {
+                case .success(let task):
+                    if let self, self.view.window != nil {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
+                    // 不分组模式保持拍完自动上传的原行为（在后台保存完成后触发，不阻塞下一次快门）。
+                    if context.uploadImmediately {
+                        TransferManager.shared.upload(id: task.id)
+                    }
+                case .failure(let saveError):
+                    if let self, self.view.window != nil {
+                        Toast.show(saveError.message, in: self.view)
+                    }
+                }
+            }
         }
+
+        let saveQueue = photoSaveQueue
+        saveQueue.async { [data, context, onSaveFinished] in
+            let result = CameraViewController.saveCapturedPhoto(data: data, context: context)
+            onSaveFinished(result)
+        }
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput,
+                     didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
+                     error: Error?) {
+        let uniqueID = resolvedSettings.uniqueID
+        // didFinishCaptureFor 总是该请求最后一个回调。若它此前从未进入 didFinishProcessingPhoto
+        // 保存流程（leftover != nil），在这里兜底回收；否则 pendingSaveIDs 由后台保存完成块自行移除。
+        let leftover = takeUnconsumedContext(for: uniqueID)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.inFlightCaptureIDs.remove(uniqueID)
+            if let leftover {
+                self.completePendingSave(for: leftover.uniqueID)
+                if self.view.window != nil {
+                    Toast.show("拍照失败，请重试", in: self.view)
+                }
+            } else {
+                self.refreshControls()
+            }
+        }
+    }
+}
+
+/// iOS 17+ 快门就绪状态监听：内部持有 coordinator 与自身，外部只需强引用本对象。
+@available(iOS 17.0, *)
+private final class PhotoOutputReadinessObserver: NSObject {
+
+    private let coordinator: AVCapturePhotoOutputReadinessCoordinator
+    private let onChange: () -> Void
+
+    init(photoOutput: AVCapturePhotoOutput, onChange: @escaping () -> Void) {
+        self.coordinator = AVCapturePhotoOutputReadinessCoordinator(photoOutput: photoOutput)
+        self.onChange = onChange
+        super.init()
+        self.coordinator.delegate = self
+    }
+
+    var readiness: AVCapturePhotoOutput.CaptureReadiness {
+        coordinator.captureReadiness
+    }
+
+    func startTracking(_ settings: AVCapturePhotoSettings) {
+        coordinator.startTrackingCaptureRequest(using: settings)
+    }
+}
+
+@available(iOS 17.0, *)
+extension PhotoOutputReadinessObserver: AVCapturePhotoOutputReadinessCoordinatorDelegate {
+
+    func readinessCoordinator(_ coordinator: AVCapturePhotoOutputReadinessCoordinator,
+                              captureReadinessDidChange captureReadiness: AVCapturePhotoOutput.CaptureReadiness) {
+        onChange()
     }
 }
 

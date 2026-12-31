@@ -39,17 +39,21 @@ final class UploadService: NSObject, URLSessionDataDelegate {
         var data = Data()
     }
 
-    private lazy var session: URLSession = {
+    private var session: URLSession!
+    private let prepareQueue = DispatchQueue(label: "upload.multipart.prepare", qos: .userInitiated)
+
+    private let lock = NSLock()
+    private var pendings: [Int: Pending] = [:]
+
+    override init() {
+        super.init()
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = Constants.requestTimeout
         configuration.timeoutIntervalForResource = Constants.requestTimeout
         configuration.waitsForConnectivity = false
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-    }()
-
-    private let lock = NSLock()
-    private var pendings: [Int: Pending] = [:]
+        session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+    }
 
     // MARK: - 哈希
 
@@ -100,70 +104,84 @@ final class UploadService: NSObject, URLSessionDataDelegate {
             return
         }
 
+        // UIDevice.current 只能在主线程读取；后台组包前先在主线程取好设备名。
+        let deviceName: String
+        if Thread.isMainThread {
+            deviceName = UIDevice.current.name
+        } else {
+            deviceName = DispatchQueue.main.sync { UIDevice.current.name }
+        }
+
         let boundary = "Boundary-\(UUID().uuidString)"
         let bodyURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("photosync-upload-\(UUID().uuidString).multipart")
 
-        do {
-            FileManager.default.createFile(atPath: bodyURL.path, contents: nil)
-            let output = try FileHandle(forWritingTo: bodyURL)
-            defer { try? output.close() }
+        // 组包需要把整张原图读出来再写一份 multipart 临时文件，放到后台串行队列执行，
+        // 避免拍照后自动上传时在主线程读写几 MB 文件导致取景与快门卡顿。回调仍在主线程。
+        prepareQueue.async {
+            do {
+                FileManager.default.createFile(atPath: bodyURL.path, contents: nil)
+                let output = try FileHandle(forWritingTo: bodyURL)
+                defer { try? output.close() }
 
-            func append(_ text: String) throws {
-                try output.write(contentsOf: Data(text.utf8))
-            }
+                func append(_ text: String) throws {
+                    try output.write(contentsOf: Data(text.utf8))
+                }
 
-            func appendField(_ name: String, _ value: String) throws {
+                func appendField(_ name: String, _ value: String) throws {
+                    try append("--\(boundary)\r\n")
+                    try append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n")
+                    try append("\(value)\r\n")
+                }
+
+                let pathExtension = (fileName as NSString).pathExtension.lowercased()
+                let mimeType = UTType(filenameExtension: pathExtension)?.preferredMIMEType
+                    ?? "application/octet-stream"
+
                 try append("--\(boundary)\r\n")
-                try append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n")
-                try append("\(value)\r\n")
+                try append("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n")
+                try append("Content-Type: \(mimeType)\r\n\r\n")
+
+                let input = try FileHandle(forReadingFrom: fileURL)
+                defer { try? input.close() }
+                while let chunk = try input.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                    try output.write(contentsOf: chunk)
+                }
+                try append("\r\n")
+
+                try appendField("fileName", fileName)
+                try appendField("deviceName", deviceName)
+                try appendField("captureTime", Self.iso8601String(from: captureTime))
+                try appendField("sha256", sha256)
+                try appendField("source", source.rawValue)
+                if let groupFolder, !groupFolder.isEmpty {
+                    try appendField("groupFolder", groupFolder)
+                }
+                try append("--\(boundary)--\r\n")
+                try output.close()
+
+                var request = URLRequest(url: targetURL)
+                request.httpMethod = "POST"
+                request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+                if let fileSize = try? bodyURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    request.setValue(String(fileSize), forHTTPHeaderField: "Content-Length")
+                }
+
+                let task = self.session.uploadTask(with: request, fromFile: bodyURL)
+                self.lock.lock()
+                self.pendings[task.taskIdentifier] = Pending(
+                    completion: completion,
+                    progress: progress,
+                    temporaryFile: bodyURL
+                )
+                self.lock.unlock()
+                task.resume()
+            } catch {
+                try? FileManager.default.removeItem(at: bodyURL)
+                DispatchQueue.main.async {
+                    completion(.failure(UploadError.network(error.localizedDescription)))
+                }
             }
-
-            let pathExtension = (fileName as NSString).pathExtension.lowercased()
-            let mimeType = UTType(filenameExtension: pathExtension)?.preferredMIMEType
-                ?? "application/octet-stream"
-
-            try append("--\(boundary)\r\n")
-            try append("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n")
-            try append("Content-Type: \(mimeType)\r\n\r\n")
-
-            let input = try FileHandle(forReadingFrom: fileURL)
-            defer { try? input.close() }
-            while let chunk = try input.read(upToCount: 1024 * 1024), !chunk.isEmpty {
-                try output.write(contentsOf: chunk)
-            }
-            try append("\r\n")
-
-            try appendField("fileName", fileName)
-            try appendField("deviceName", UIDevice.current.name)
-            try appendField("captureTime", Self.iso8601String(from: captureTime))
-            try appendField("sha256", sha256)
-            try appendField("source", source.rawValue)
-            if let groupFolder, !groupFolder.isEmpty {
-                try appendField("groupFolder", groupFolder)
-            }
-            try append("--\(boundary)--\r\n")
-            try output.close()
-
-            var request = URLRequest(url: targetURL)
-            request.httpMethod = "POST"
-            request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-            if let fileSize = try? bodyURL.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                request.setValue(String(fileSize), forHTTPHeaderField: "Content-Length")
-            }
-
-            let task = session.uploadTask(with: request, fromFile: bodyURL)
-            lock.lock()
-            pendings[task.taskIdentifier] = Pending(
-                completion: completion,
-                progress: progress,
-                temporaryFile: bodyURL
-            )
-            lock.unlock()
-            task.resume()
-        } catch {
-            try? FileManager.default.removeItem(at: bodyURL)
-            completion(.failure(UploadError.network(error.localizedDescription)))
         }
     }
 

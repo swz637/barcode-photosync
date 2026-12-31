@@ -104,6 +104,11 @@ final class TransferManager {
     // MARK: - 调度
 
     private func processNext() {
+        // isProcessing 与后台任务句柄统一只在主线程读写，避免连拍后台保存回调并发调度。
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.processNext() }
+            return
+        }
         guard !isProcessing else { return }
         guard isNetworkAvailable else { return }
         guard SettingsStore.shared.isConfigured, let baseURL = SettingsStore.shared.baseURL else { return }
